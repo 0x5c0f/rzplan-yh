@@ -1,0 +1,28 @@
+<resources>
+    <string name="app_name">一盒</string>
+    <string name="tab_weather">天气</string>
+    <string name="tab_locations">地点</string>
+    <string name="tab_settings">设置</string>
+    <string name="weather_empty_title">还没有天气地点</string>
+    <string name="weather_empty_hint">添加老家、亲戚家等农村地点，查看该点天气</string>
+    <string name="add_location">添加地点</string>
+    <string name="location_name">名称（如：爷爷家）</string>
+    <string name="city_keyword">城市/区县（免费数据源用）</string>
+    <string name="lat_hint">纬度（可选，精确用）</string>
+    <string name="lng_hint">经度（可选，精确用）</string>
+    <string name="save">保存</string>
+    <string name="cancel">取消</string>
+    <string name="refresh">刷新</string>
+    <string name="loading">加载中…</string>
+    <string name="delete">删除</string>
+    <string name="default_location">当前</string>
+    <string name="set_default">设为当前</string>
+    <string name="data_source">数据源</string>
+    <string name="api_key">API Key</string>
+    <string name="key_hint">和风天气 API Key（留空则用免费数据源）</string>
+    <string name="host_hint">和风专属 API Host（控制台设置里查看，形如 abc.xyz.qweatherapi.com）</string>
+    <string name="key_saved">已保存</string>
+    <string name="key_guide_title">获取 Key 与 Host 方式</string>
+    <string name="key_guide_body">前往和风天气开发者服务（dev.qweather.com）注册，在「控制台-设置」里可看到你的 API Key 和专属 API Host。2025 年起和风为每个开发者分配独立专属 Host（形如 xxx.qweatherapi.com），必须与 Key 一起填入，用公共域名会报 Invalid Host。免费额度可满足个人使用，填好后地点按精确经纬度返回农村点天气。</string>
+    <string name="precise_missing_hint">精确数据源需要地点填写经纬度</string>
+</resources>

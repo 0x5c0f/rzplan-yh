@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 仅放行中国天气网明文 HTTP（免费兜底数据源），其余保持 HTTPS -->
+<network-security-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="true">weather.com.cn</domain>
+    </domain-config>
+</network-security-config>
