@@ -31,10 +31,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.rzplan.yh.ui.AccountViewModel
 import com.rzplan.yh.ui.WeatherViewModel
 import com.rzplan.yh.ui.screen.AccountHomeScreen
@@ -211,7 +213,9 @@ private fun AccountModule(onBack: () -> Unit) {
                 val navBackStackEntry by navController.currentBackStackEntryAsState()
                 val currentDestination = navBackStackEntry?.destination
                 accountTabs.forEach { tab ->
-                    val selected = currentDestination?.hierarchy?.any { it.route == tab.route } == true
+                    val selected = currentDestination?.hierarchy?.any {
+                        it.route?.substringBefore("?") == tab.route
+                    } == true
                     NavigationBarItem(
                         selected = selected,
                         onClick = {
@@ -235,8 +239,21 @@ private fun AccountModule(onBack: () -> Unit) {
             startDestination = AccountTab.Detail.route,
             modifier = Modifier.padding(innerPadding)
         ) {
-            composable(AccountTab.Detail.route) { AccountHomeScreen(accountViewModel) }
-            composable(AccountTab.Add.route) {
+            composable(AccountTab.Detail.route) {
+                AccountHomeScreen(accountViewModel) { entryId ->
+                    navController.navigate("account_add?entryId=$entryId")
+                }
+            }
+            composable(
+                route = "account_add?entryId={entryId}",
+                arguments = listOf(
+                    navArgument("entryId") {
+                        type = NavType.LongType
+                        defaultValue = -1L
+                    }
+                )
+            ) { backStackEntry ->
+                val entryId = backStackEntry.arguments?.getLong("entryId")?.takeIf { it > 0 }
                 AddEntryScreen(
                     viewModel = accountViewModel,
                     onBack = {
@@ -246,7 +263,8 @@ private fun AccountModule(onBack: () -> Unit) {
                             restoreState = true
                         }
                     },
-                    onSavedStay = {}
+                    onSavedStay = {},
+                    editingId = entryId
                 )
             }
             composable(AccountTab.Report.route) { ReportScreen(accountViewModel) }

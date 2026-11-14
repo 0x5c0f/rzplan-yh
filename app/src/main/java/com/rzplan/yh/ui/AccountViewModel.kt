@@ -16,19 +16,29 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
 
     val allEntries = dao.all().stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
-    fun saveEntry(type: String, amountFen: Long, category: String, note: String, dateTime: Long) {
+    fun saveEntry(
+        type: String,
+        amountFen: Long,
+        category: String,
+        subCategory: String?,
+        note: String,
+        dateTime: Long
+    ) {
         viewModelScope.launch {
             dao.insert(
                 EntryEntity(
                     type = type,
                     amountFen = amountFen,
                     category = category,
+                    subCategory = subCategory,
                     note = note,
                     dateTime = dateTime
                 )
             )
         }
     }
+
+    suspend fun loadEntry(id: Long): EntryEntity? = dao.byId(id)
 
     fun deleteEntry(entry: EntryEntity) {
         viewModelScope.launch { dao.delete(entry) }
@@ -59,6 +69,6 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         return start to cal.timeInMillis
     }
 
-    fun categoryLabel(type: String, key: String): String =
-        AccountCategories.labelOf(type, key)
+    fun categoryLabel(type: String, key: String, subKey: String? = null): String =
+        AccountCategories.labelOf(type, key, subKey)
 }

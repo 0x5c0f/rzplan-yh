@@ -1,23 +1,23 @@
 package com.rzplan.yh.ui.screen
 
+import android.widget.Toast
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -34,11 +34,13 @@ import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Flight
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.LocalHospital
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Pets
 import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Savings
@@ -49,24 +51,22 @@ import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.TrendingUp
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface as M3Surface
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -77,15 +77,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.rzplan.yh.data.AccountCategories
+import com.rzplan.yh.data.EntryEntity
 import com.rzplan.yh.ui.AccountViewModel
 import com.rzplan.yh.ui.theme.BlueDark
 import com.rzplan.yh.ui.theme.BlueLight
 import com.rzplan.yh.ui.theme.BluePrimary
-import com.rzplan.yh.ui.theme.Surface
 import com.rzplan.yh.ui.theme.TextSecondary
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -126,24 +127,44 @@ private fun iconFor(key: String): ImageVector = when (key) {
     else -> Icons.Default.MoreHoriz
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun AddEntryScreen(
     viewModel: AccountViewModel,
     onBack: () -> Unit,
-    onSavedStay: () -> Unit
+    onSavedStay: () -> Unit,
+    editingId: Long? = null
 ) {
+    val context = LocalContext.current
+
     var type by remember { mutableStateOf(AccountCategories.TYPE_EXPENSE) }
     var amountText by remember { mutableStateOf("") }
-    var selectedCategory by remember { mutableStateOf(AccountCategories.expense.first().key) }
+    var bigCategory by remember { mutableStateOf(AccountCategories.expense.first().key) }
+    var subCategory by remember { mutableStateOf<String?>(null) }
     var note by remember { mutableStateOf("") }
     var dateTime by remember { mutableStateOf(System.currentTimeMillis()) }
     var showDatePicker by remember { mutableStateOf(false) }
+    var loaded by remember { mutableStateOf(false) }
 
-    // 切换 type 时重置分类为该类型第一个
+    // 编辑模式：载入已有记录
+    LaunchedEffect(editingId) {
+        if (editingId != null && !loaded) {
+            viewModel.loadEntry(editingId)?.let { e ->
+                type = e.type
+                amountText = String.format(Locale.CHINA, "%.2f", e.amountFen / 100.0)
+                bigCategory = e.category
+                subCategory = e.subCategory
+                note = e.note
+                dateTime = e.dateTime
+            }
+            loaded = true
+        }
+    }
+
     fun switchType(t: String) {
         type = t
-        selectedCategory = AccountCategories.byType(t).first().key
+        bigCategory = AccountCategories.byType(t).first().key
+        subCategory = null
     }
 
     val displayAmount = if (amountText.isEmpty()) "0.00" else amountText
@@ -164,18 +185,33 @@ fun AddEntryScreen(
         }
     }
 
+    fun buildEntity(): EntryEntity = EntryEntity(
+        id = editingId ?: 0,
+        type = type,
+        amountFen = cents,
+        category = bigCategory,
+        subCategory = subCategory,
+        note = note.trim(),
+        dateTime = dateTime
+    )
+
     fun save(stay: Boolean) {
         if (!canSave) return
-        viewModel.saveEntry(type, cents, selectedCategory, note.trim(), dateTime)
-        if (stay) {
-            amountText = ""
-            note = ""
-            dateTime = System.currentTimeMillis()
-            onSavedStay()
-        } else onBack()
+        if (editingId != null) {
+            viewModel.updateEntry(buildEntity())
+            onBack()
+        } else {
+            viewModel.saveEntry(type, cents, bigCategory, subCategory, note.trim(), dateTime)
+            if (stay) {
+                amountText = ""
+                note = ""
+                subCategory = null
+                dateTime = System.currentTimeMillis()
+                onSavedStay()
+            } else onBack()
+        }
     }
 
-    val df = SimpleDateFormat("MM月dd日 HH:mm", Locale.CHINA)
     val isToday = remember(dateTime) {
         val c1 = Calendar.getInstance().apply { timeInMillis = dateTime }
         val c2 = Calendar.getInstance()
@@ -183,79 +219,157 @@ fun AddEntryScreen(
             c1.get(Calendar.DAY_OF_YEAR) == c2.get(Calendar.DAY_OF_YEAR)
     }
 
-    Column(
+    val currentBig = AccountCategories.find(type, bigCategory)
+    val children = currentBig?.children.orEmpty()
+
+    // 整页柔和渐变，键盘不再单独画底板，消除硬边界
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color(0xFFF6FAFF), Color(0xFFEAF2FF), Color(0xFFE3EDFF))
+                )
+            )
     ) {
-            // 支出 / 收入 / 其他
-            TabRow(selectedTabIndex = when (type) {
-                AccountCategories.TYPE_EXPENSE -> 0
-                AccountCategories.TYPE_INCOME -> 1
-                else -> 2
-            }, containerColor = Surface) {
+        Column(modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 8.dp)) {
+            // 类型行 + 日期（只到年月日）
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 listOf(
                     AccountCategories.TYPE_EXPENSE to "支出",
                     AccountCategories.TYPE_INCOME to "收入",
                     AccountCategories.TYPE_OTHER to "其他"
-                ).forEachIndexed { i, (t, label) ->
-                    Tab(
-                        selected = type == t,
-                        onClick = { switchType(t) },
-                        text = { Text(label) }
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(12.dp))
-
-            // 金额 + 当前分类
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Bottom
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        AccountCategories.labelOf(type, selectedCategory),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = BluePrimary
-                    )
-                    Text(
-                        "¥ $displayAmount",
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-                Text(
-                    if (isToday) "今天 ${SimpleDateFormat("HH:mm", Locale.CHINA).format(Date(dateTime))}"
-                    else df.format(Date(dateTime)),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary
-                )
-            }
-
-            Spacer(Modifier.height(8.dp))
-
-            // 分类网格
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(4),
-                modifier = Modifier.weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                items(AccountCategories.byType(type)) { cat ->
-                    val selected = cat.key == selectedCategory
+                ).forEach { (t, label) ->
                     Column(
                         modifier = Modifier
-                            .clickable { selectedCategory = cat.key }
-                            .padding(vertical = 6.dp),
+                            .clickable { switchType(t) }
+                            .padding(end = 20.dp, top = 4.dp, bottom = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            label,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = if (type == t) FontWeight.Bold else FontWeight.Normal,
+                            color = if (type == t) MaterialTheme.colorScheme.onBackground else TextSecondary
+                        )
+                        Spacer(Modifier.height(3.dp))
+                        Box(
+                            modifier = Modifier
+                                .height(3.dp)
+                                .width(if (type == t) 22.dp else 0.dp)
+                                .background(BluePrimary, RoundedCornerShape(2.dp))
+                        )
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+                M3Surface(
+                    onClick = { showDatePicker = true },
+                    shape = RoundedCornerShape(18.dp),
+                    color = Color.White.copy(alpha = 0.85f),
+                    shadowElevation = 1.dp
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            if (isToday) "今天" else SimpleDateFormat("M月d日", Locale.CHINA).format(Date(dateTime)),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextSecondary
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            // 金额卡片：金额 + 备注 + 识图入口
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("¥", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            displayAmount,
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = if (amountText.isEmpty()) TextSecondary.copy(alpha = 0.5f) else MaterialTheme.colorScheme.onBackground
+                        )
+                    }
+                    HorizontalDivider(color = BlueLight, thickness = 1.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextField(
+                            value = note,
+                            onValueChange = { note = it },
+                            placeholder = { Text("点击添加备注", color = TextSecondary.copy(alpha = 0.6f)) },
+                            singleLine = true,
+                            colors = TextFieldDefaults.colors(
+                                focusedContainerColor = Color.Transparent,
+                                unfocusedContainerColor = Color.Transparent,
+                                focusedIndicatorColor = Color.Transparent,
+                                unfocusedIndicatorColor = Color.Transparent
+                            ),
+                            modifier = Modifier.weight(1f)
+                        )
+                        // 识图入口占位（后续接 OCR）
+                        Icon(
+                            Icons.Default.PhotoCamera,
+                            contentDescription = "拍照识图",
+                            tint = TextSecondary.copy(alpha = 0.7f),
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clickable {
+                                    Toast.makeText(context, "识图记账将在后续版本支持", Toast.LENGTH_SHORT).show()
+                                }
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Icon(
+                            Icons.Default.Image,
+                            contentDescription = "相册识图",
+                            tint = TextSecondary.copy(alpha = 0.7f),
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clickable {
+                                    Toast.makeText(context, "识图记账将在后续版本支持", Toast.LENGTH_SHORT).show()
+                                }
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            // 一级分类（横向滚动）
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                AccountCategories.byType(type).forEach { cat ->
+                    val selected = cat.key == bigCategory
+                    Column(
+                        modifier = Modifier
+                            .width(62.dp)
+                            .clickable {
+                                bigCategory = cat.key
+                                subCategory = null
+                            },
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(48.dp)
+                                .size(42.dp)
                                 .background(
-                                    if (selected) BluePrimary else BlueLight,
+                                    if (selected) BluePrimary else Color.White.copy(alpha = 0.9f),
                                     CircleShape
                                 ),
                             contentAlignment = Alignment.Center
@@ -264,7 +378,7 @@ fun AddEntryScreen(
                                 iconFor(cat.key),
                                 contentDescription = cat.label,
                                 tint = if (selected) Color.White else BluePrimary,
-                                modifier = Modifier.size(24.dp)
+                                modifier = Modifier.size(21.dp)
                             )
                         }
                         Spacer(Modifier.height(4.dp))
@@ -272,103 +386,98 @@ fun AddEntryScreen(
                             cat.label,
                             style = MaterialTheme.typography.bodySmall,
                             color = if (selected) BluePrimary else TextSecondary,
-                            textAlign = TextAlign.Center
+                            textAlign = TextAlign.Center,
+                            maxLines = 1
                         )
                     }
                 }
             }
 
-            // 备注
-            OutlinedTextField(
-                value = note,
-                onValueChange = { note = it },
-                label = { Text("备注") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(Modifier.height(8.dp))
-
-            // 键盘区（Material You 质感面板）
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color(0xFFEDF3FF), Color(0xFFF9FBFF))
-                        ),
-                        RoundedCornerShape(24.dp)
-                    )
-                    .padding(10.dp)
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9")).forEach { row ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                row.forEach { k ->
-                                    KeyButton(k, Modifier.weight(1f)) { press(k) }
-                                }
-                            }
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            KeyButton(".", Modifier.weight(1f)) { press(".") }
-                            KeyButton("0", Modifier.weight(1f)) { press("0") }
-                            KeyButton(null, Modifier.weight(1f)) { press("back") }
-                        }
-                    }
-                    // 右侧列：日期 + 完成
-                    Column(modifier = Modifier.width(82.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        M3Surface(
-                            onClick = { showDatePicker = true },
-                            shape = RoundedCornerShape(18.dp),
-                            color = Color.White.copy(alpha = 0.95f),
-                            shadowElevation = 1.dp,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(62.dp)
-                        ) {
-                            Column(
-                                modifier = Modifier.fillMaxSize(),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center
+            // 二级分类（选中带子分类的大类型后展开）
+            if (children.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.92f)),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                ) {
+                    FlowRow(
+                        modifier = Modifier.padding(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        children.forEach { child ->
+                            val selected = child.key == subCategory
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(if (selected) BlueLight else Color.Transparent)
+                                    .clickable { subCategory = child.key }
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("日期", color = BluePrimary, style = MaterialTheme.typography.bodyMedium)
+                                Icon(
+                                    iconFor(bigCategory),
+                                    contentDescription = null,
+                                    tint = if (selected) BluePrimary else TextSecondary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(5.dp))
                                 Text(
-                                    if (isToday) "今天" else SimpleDateFormat("M/d", Locale.CHINA).format(Date(dateTime)),
+                                    child.label,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = TextSecondary
+                                    color = if (selected) BluePrimary else TextSecondary
                                 )
                             }
-                        }
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(154.dp)
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(
-                                    Brush.verticalGradient(
-                                        if (canSave) listOf(Color(0xFF4D8CFF), BluePrimary, BlueDark)
-                                        else listOf(Color(0xFFC3D3F0), Color(0xFFB0C2E6))
-                                    )
-                                )
-                                .clickable(enabled = canSave) { save(stay = false) },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                "完成",
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold,
-                                style = MaterialTheme.typography.titleMedium
-                            )
                         }
                     }
                 }
             }
 
-            Spacer(Modifier.height(4.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                TextButton(onClick = { save(stay = true) }, enabled = canSave) { Text("再记一笔") }
+            Spacer(Modifier.weight(1f))
+
+            // 键盘：3 列数字 + 右列（删除/完成）
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(modifier = Modifier.weight(3f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9")).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            row.forEach { k -> KeyButton(k, Modifier.weight(1f)) { press(k) } }
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        KeyButton(".", Modifier.weight(1f)) { press(".") }
+                        KeyButton("0", Modifier.weight(1f)) { press("0") }
+                        KeyButton("再记一笔", Modifier.weight(1f), small = true, enabled = canSave) { save(stay = true) }
+                    }
+                }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    KeyButton(null, Modifier.fillMaxWidth()) { press("back") }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(
+                                Brush.verticalGradient(
+                                    if (canSave) listOf(Color(0xFF4D8CFF), BluePrimary, BlueDark)
+                                    else listOf(Color(0xFFC3D3F0), Color(0xFFB0C2E6))
+                                )
+                            )
+                            .clickable(enabled = canSave) { save(stay = false) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            "完成",
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                    }
+                }
             }
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(6.dp))
+        }
     }
 
     if (showDatePicker) {
@@ -378,38 +487,49 @@ fun AddEntryScreen(
             confirmButton = {
                 TextButton(onClick = {
                     pickerState.selectedDateMillis?.let { millis ->
-                        val c = Calendar.getInstance()
                         val old = Calendar.getInstance().apply { timeInMillis = dateTime }
-                        c.timeInMillis = millis
-                        c.set(Calendar.HOUR_OF_DAY, old.get(Calendar.HOUR_OF_DAY))
-                        c.set(Calendar.MINUTE, old.get(Calendar.MINUTE))
+                        val c = Calendar.getInstance().apply {
+                            timeInMillis = millis
+                            set(Calendar.HOUR_OF_DAY, old.get(Calendar.HOUR_OF_DAY))
+                            set(Calendar.MINUTE, old.get(Calendar.MINUTE))
+                        }
                         dateTime = c.timeInMillis
                     }
                     showDatePicker = false
                 }) { Text("确定") }
             },
             dismissButton = { TextButton(onClick = { showDatePicker = false }) { Text("取消") } }
-        ) {
-            DatePicker(state = pickerState)
-        }
+        ) { DatePicker(state = pickerState) }
     }
 }
 
-/** 键盘按键：M3 Surface(onClick) 保证涟漪按圆角裁剪，白色半透明 + 轻阴影形成浮起质感 */
+/** 键盘按键：涟漪按圆角裁剪，白色半透明 + 轻阴影 */
 @Composable
-private fun KeyButton(label: String?, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun KeyButton(
+    label: String?,
+    modifier: Modifier = Modifier,
+    small: Boolean = false,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
     M3Surface(
         onClick = onClick,
-        modifier = modifier.height(50.dp),
+        modifier = modifier.height(52.dp),
+        enabled = enabled,
         shape = RoundedCornerShape(18.dp),
-        color = Color.White.copy(alpha = 0.95f),
+        color = Color.White.copy(alpha = if (enabled) 0.95f else 0.55f),
         shadowElevation = 1.dp
     ) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            if (label == null) {
-                Icon(Icons.Default.Backspace, contentDescription = "删除", tint = TextSecondary)
-            } else {
-                Text(label, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Medium)
+            when {
+                label == null -> Icon(Icons.Default.Backspace, contentDescription = "删除", tint = TextSecondary)
+                small -> Text(
+                    label,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary,
+                    textAlign = TextAlign.Center
+                )
+                else -> Text(label, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Medium)
             }
         }
     }
