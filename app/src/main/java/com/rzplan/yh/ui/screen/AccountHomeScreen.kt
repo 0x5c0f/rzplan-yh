@@ -14,17 +14,24 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -33,6 +40,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -46,19 +54,20 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 
 /** 明细页时间范围筛选 */
 private enum class RangeFilter(val label: String) {
     TODAY("今天"),
     WEEK("近 7 天"),
-    MONTH("本月"),
-    ALL("全部")
+    MONTH("本月")
 }
 
 /**
  * 记账首页：今日支出 / 本月支出 / 本月收入概览，金额默认打码。
  * 记录列表可滚动，默认只看本月，避免后期积累后一屏拉不完。
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AccountHomeScreen(
     viewModel: AccountViewModel
@@ -66,6 +75,9 @@ fun AccountHomeScreen(
     var masked by remember { mutableStateOf(true) }
     var editing by remember { mutableStateOf<EntryEntity?>(null) }
     var range by remember { mutableStateOf(RangeFilter.MONTH) }
+    // 指定单日查询：非空时优先，忽略上面的范围胶囊
+    var customDay by remember { mutableStateOf<Long?>(null) }
+    var showDatePicker by remember { mutableStateOf(false) }
     val entries by viewModel.allEntries.collectAsState(initial = emptyList())
 
     val (todayStart, todayEnd) = viewModel.todayRange()
@@ -93,14 +105,22 @@ fun AccountHomeScreen(
         }.timeInMillis
     }
 
-    val filtered = remember(entries, range, todayStart, weekStart, monthStart) {
-        val from = when (range) {
-            RangeFilter.TODAY -> todayStart
-            RangeFilter.WEEK -> weekStart
-            RangeFilter.MONTH -> monthStart
-            RangeFilter.ALL -> 0L
+    val filtered = remember(entries, range, customDay, todayStart, weekStart, monthStart) {
+        val day = customDay
+        if (day != null) {
+            val end = Calendar.getInstance().apply {
+                timeInMillis = day
+                add(Calendar.DAY_OF_YEAR, 1)
+            }.timeInMillis
+            entries.filter { it.dateTime in day until end }
+        } else {
+            val from = when (range) {
+                RangeFilter.TODAY -> todayStart
+                RangeFilter.WEEK -> weekStart
+                RangeFilter.MONTH -> monthStart
+            }
+            entries.filter { it.dateTime >= from }
         }
-        entries.filter { it.dateTime >= from }
     }
 
     Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
@@ -164,6 +184,18 @@ fun AccountHomeScreen(
             Text("明细记录", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
             Spacer(Modifier.weight(1f))
             Text("共 ${filtered.size} 笔", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+            Spacer(Modifier.width(4.dp))
+            IconButton(
+                onClick = { showDatePicker = true },
+                modifier = Modifier.size(30.dp)
+            ) {
+                Icon(
+                    Icons.Default.CalendarMonth,
+                    contentDescription = "按日期查询",
+                    tint = if (customDay != null) BluePrimary else TextSecondary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
         }
         Spacer(Modifier.height(8.dp))
 
@@ -173,23 +205,16 @@ fun AccountHomeScreen(
                 .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            // 指定某一天时，先显示这天的胶囊，点一下取消
+            customDay?.let { day ->
+                FilterChipBox(selected = true, label = SimpleDateFormat("M月d日", Locale.CHINA).format(Date(day))) {
+                    customDay = null
+                }
+            }
             RangeFilter.entries.forEach { f ->
-                val sel = f == range
-                Box(
-                    modifier = Modifier
-                        .background(
-                            if (sel) BluePrimary else Color.White.copy(alpha = 0.85f),
-                            RoundedCornerShape(14.dp)
-                        )
-                        .clickable { range = f }
-                        .padding(horizontal = 13.dp, vertical = 6.dp)
-                ) {
-                    Text(
-                        f.label,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (sel) Color.White else TextSecondary,
-                        fontWeight = if (sel) FontWeight.Medium else FontWeight.Normal
-                    )
+                FilterChipBox(selected = customDay == null && f == range, label = f.label) {
+                    customDay = null
+                    range = f
                 }
             }
         }
@@ -205,7 +230,11 @@ fun AccountHomeScreen(
                 Text("✈️", style = MaterialTheme.typography.displayMedium)
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    if (entries.isEmpty()) "暂无记录~" else "这段时间没有记录",
+                    when {
+                        entries.isEmpty() -> "暂无记录~"
+                        customDay != null -> "这一天没有记录"
+                        else -> "这段时间没有记录"
+                    },
                     color = TextSecondary,
                     style = MaterialTheme.typography.bodyLarge
                 )
@@ -225,6 +254,27 @@ fun AccountHomeScreen(
                 }
             }
         }
+    }
+
+    if (showDatePicker) {
+        val dpState = rememberDatePickerState(initialSelectedDateMillis = customDay ?: System.currentTimeMillis())
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    dpState.selectedDateMillis?.let { utcMillis ->
+                        // M3 DatePicker 的毫秒是按 UTC 午夜算的，转回本地 0 点
+                        val utc = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply { timeInMillis = utcMillis }
+                        customDay = Calendar.getInstance().apply {
+                            clear()
+                            set(utc.get(Calendar.YEAR), utc.get(Calendar.MONTH), utc.get(Calendar.DAY_OF_MONTH))
+                        }.timeInMillis
+                    }
+                    showDatePicker = false
+                }) { Text("确定") }
+            },
+            dismissButton = { TextButton(onClick = { showDatePicker = false }) { Text("取消") } }
+        ) { DatePicker(state = dpState) }
     }
 
     editing?.let { e ->
@@ -286,6 +336,26 @@ private fun EntryRow(
                 .fillMaxWidth()
                 .height(1.dp)
                 .background(BlueLight.copy(alpha = 0.7f))
+        )
+    }
+}
+
+/** 筛选胶囊：先 clip 再 clickable，涟漪才是圆角，不会露出方形底 */
+@Composable
+private fun FilterChipBox(selected: Boolean, label: String, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(14.dp)
+    Box(
+        modifier = Modifier
+            .clip(shape)
+            .background(if (selected) BluePrimary else Color.White.copy(alpha = 0.85f))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 13.dp, vertical = 6.dp)
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.bodySmall,
+            color = if (selected) Color.White else TextSecondary,
+            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal
         )
     }
 }
