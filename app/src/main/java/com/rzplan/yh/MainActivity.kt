@@ -232,8 +232,6 @@ private fun AccountModule(onBack: () -> Unit) {
                         NavigationBarItem(
                             selected = selected,
                             onClick = {
-                                // 切走 tab 时退出编辑态，避免下次进「记一笔」还带着旧记录
-                                accountViewModel.clearEdit()
                                 navController.navigate(tab.route) {
                                     popUpTo(navController.graph.findStartDestination().id) { saveState = true }
                                     launchSingleTop = true
@@ -255,25 +253,18 @@ private fun AccountModule(onBack: () -> Unit) {
                 modifier = Modifier.padding(innerPadding)
             ) {
                 composable(AccountTab.Detail.route) {
-                    AccountHomeScreen(accountViewModel) { entry ->
-                        accountViewModel.startEdit(entry)
-                        navController.navigate(AccountTab.Add.route) {
-                            launchSingleTop = true
-                        }
-                    }
+                    AccountHomeScreen(accountViewModel)
                 }
                 composable(AccountTab.Add.route) {
                     AddEntryScreen(
                         viewModel = accountViewModel,
-                        onClose = {
-                            accountViewModel.clearEdit()
+                        onSaved = {
                             navController.navigate(AccountTab.Detail.route) {
                                 popUpTo(navController.graph.findStartDestination().id) { saveState = true }
                                 launchSingleTop = true
                                 restoreState = true
                             }
-                        },
-                        editingEntry = accountViewModel.editingEntry
+                        }
                     )
                 }
                 composable(AccountTab.Report.route) { ReportScreen(accountViewModel) }

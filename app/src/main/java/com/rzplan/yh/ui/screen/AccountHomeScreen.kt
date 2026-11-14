@@ -46,10 +46,10 @@ import java.util.Locale
  */
 @Composable
 fun AccountHomeScreen(
-    viewModel: AccountViewModel,
-    onEditEntry: (EntryEntity) -> Unit = {}
+    viewModel: AccountViewModel
 ) {
     var masked by remember { mutableStateOf(true) }
+    var editing by remember { mutableStateOf<EntryEntity?>(null) }
     val entries by viewModel.allEntries.collectAsState(initial = emptyList())
 
     val (todayStart, todayEnd) = viewModel.todayRange()
@@ -147,7 +147,7 @@ fun AccountHomeScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { onEditEntry(e) }
+                        .clickable { editing = e }
                         .padding(vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -181,5 +181,20 @@ fun AccountHomeScreen(
                 }
             }
         }
+    }
+
+    editing?.let { e ->
+        EditEntryDialog(
+            entry = e,
+            onDismiss = { editing = null },
+            onSave = {
+                viewModel.updateEntry(it)
+                editing = null
+            },
+            onDelete = {
+                viewModel.deleteEntry(it)
+                editing = null
+            }
+        )
     }
 }

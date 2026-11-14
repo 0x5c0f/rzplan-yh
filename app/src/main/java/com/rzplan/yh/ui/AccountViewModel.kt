@@ -1,9 +1,6 @@
 package com.rzplan.yh.ui
 
 import android.app.Application
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.rzplan.yh.data.AccountCategories
@@ -18,21 +15,6 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
     private val dao = AppDatabase.getInstance(app).entryDao()
 
     val allEntries = dao.all().stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
-
-    /**
-     * 正在编辑的记录。非空时「记一笔」页进入编辑模式。
-     * 用状态传递实体本身，避免导航参数与数据库二次查询。
-     */
-    var editingEntry by mutableStateOf<EntryEntity?>(null)
-        private set
-
-    fun startEdit(entry: EntryEntity) {
-        editingEntry = entry
-    }
-
-    fun clearEdit() {
-        editingEntry = null
-    }
 
     fun saveEntry(
         type: String,

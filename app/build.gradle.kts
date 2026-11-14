@@ -13,8 +13,8 @@ android {
         applicationId = "com.rzplan.yh"
         minSdk = 26
         targetSdk = 35
-        versionCode = 43
-        versionName = "0.7.3-beta"
+        versionCode = 44
+        versionName = "0.7.4-beta"
     }
 
     buildTypes {
