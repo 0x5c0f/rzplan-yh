@@ -55,6 +55,7 @@ import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.TrendingUp
+import androidx.compose.animation.animateContentSize
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -235,11 +236,11 @@ fun AddEntryScreen(
             }
         }
 
-        // ── 可滚动区 ──
+        // ── 可滚动区（底部渐隐，避免内容被按钮行硬切出一条分割线） ──
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
         Column(
             modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
+                .fillMaxSize()
                 .verticalScroll(rememberScrollState())
         ) {
             Spacer(Modifier.height(6.dp))
@@ -322,7 +323,9 @@ fun AddEntryScreen(
 
             // 一级分类：5 列等宽，最后一行补空位
             Card(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .animateContentSize(),
                 shape = RoundedCornerShape(18.dp),
                 colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.96f)),
                 elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
@@ -393,13 +396,26 @@ fun AddEntryScreen(
                     }
                 }
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(14.dp))
+        }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(22.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.Transparent, BottomBarBg, BottomBarBg)
+                        )
+                    )
+            )
         }
 
         // ── 底部：再记一笔 / 保存 ──
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .background(BottomBarBg)
                 .padding(top = 6.dp, bottom = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -444,6 +460,9 @@ fun AddEntryScreen(
         )
     }
 }
+
+/** 底部按钮行与渐隐遮罩的统一底色，跟随页面渐变下段 */
+private val BottomBarBg = Color(0xFFEDF3FF)
 
 /** 单个分类格：整格可点、涟漪只限制在格内，不会糊成一条横条 */
 @Composable
