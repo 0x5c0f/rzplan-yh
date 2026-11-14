@@ -24,9 +24,6 @@ interface EntryDao {
     @Query("SELECT * FROM entries WHERE dateTime >= :start AND dateTime < :end ORDER BY dateTime DESC")
     fun inRange(start: Long, end: Long): Flow<List<EntryEntity>>
 
-    @Query("SELECT * FROM entries WHERE id = :id")
-    suspend fun byId(id: Long): EntryEntity?
-
     @Query("SELECT COALESCE(SUM(amountFen), 0) FROM entries WHERE type = :type AND dateTime >= :start AND dateTime < :end")
     fun sumByType(type: String, start: Long, end: Long): Flow<Long>
 }

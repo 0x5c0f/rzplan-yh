@@ -18,8 +18,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -42,19 +40,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import com.rzplan.yh.ui.util.DateFmt
 import com.rzplan.yh.data.AccountCategories
 import com.rzplan.yh.data.EntryEntity
+import com.rzplan.yh.ui.components.AmountInputCard
+import com.rzplan.yh.ui.components.DangerRed
+import com.rzplan.yh.ui.components.SelectChip
 import com.rzplan.yh.ui.theme.BlueLight
 import com.rzplan.yh.ui.theme.BluePrimary
 import com.rzplan.yh.ui.theme.TextSecondary
-import java.text.SimpleDateFormat
 import java.util.Calendar
-import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToLong
-
-private val LIGHT_FILL = Color(0xFFF1F5FC)
-private val DANGER = Color(0xFFE05A5A)
 
 private fun fenToText(fen: Long): String =
     if (fen % 100 == 0L) (fen / 100).toString()
@@ -146,7 +143,7 @@ fun EditEntryDialog(
                             .padding(horizontal = 10.dp, vertical = 6.dp)
                     ) {
                         Text(
-                            SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA).format(Date(dt)),
+                            DateFmt.dateTime(dt),
                             style = MaterialTheme.typography.bodySmall,
                             color = BluePrimary
                         )
@@ -162,53 +159,15 @@ fun EditEntryDialog(
                         .heightIn(max = contentMax)
                         .verticalScroll(rememberScrollState())
                 ) {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = LIGHT_FILL.copy(alpha = 0.55f)),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-                    ) {
-                        Column(modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 2.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    "¥",
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                TextField(
-                                    value = amountText,
-                                    onValueChange = { v ->
-                                        val filtered = v.filter { it.isDigit() || it == '.' }
-                                        if (filtered.count { it == '.' } <= 1 && filtered.length <= 12) amountText = filtered
-                                    },
-                                    textStyle = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                                    singleLine = true,
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                    colors = TextFieldDefaults.colors(
-                                        focusedContainerColor = Color.Transparent,
-                                        unfocusedContainerColor = Color.Transparent,
-                                        focusedIndicatorColor = Color.Transparent,
-                                        unfocusedIndicatorColor = Color.Transparent
-                                    ),
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                            HorizontalDivider(color = BlueLight, thickness = 1.dp)
-                            TextField(
-                                value = note,
-                                onValueChange = { note = it },
-                                placeholder = { Text("点击添加备注", color = TextSecondary.copy(alpha = 0.6f)) },
-                                singleLine = true,
-                                colors = TextFieldDefaults.colors(
-                                    focusedContainerColor = Color.Transparent,
-                                    unfocusedContainerColor = Color.Transparent,
-                                    focusedIndicatorColor = Color.Transparent,
-                                    unfocusedIndicatorColor = Color.Transparent
-                                ),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                    }
+                    AmountInputCard(
+                        amountText = amountText,
+                        onAmountChange = { amountText = it },
+                        note = note,
+                        onNoteChange = { note = it },
+                        containerColor = Color(0xFFF7FAFF),
+                        elevation = 0.dp,
+                        amountStyle = MaterialTheme.typography.headlineSmall
+                    )
 
                     Spacer(Modifier.height(8.dp))
                     Text("分类", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
@@ -219,25 +178,16 @@ fun EditEntryDialog(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         AccountCategories.byType(type).forEach { cat ->
-                            val sel = cat.key == big
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(if (sel) BluePrimary else LIGHT_FILL)
-                                    .clickable {
-                                        if (big != cat.key) {
-                                            big = cat.key
-                                            sub = null
-                                        }
+                            SelectChip(
+                                label = cat.label,
+                                selected = cat.key == big,
+                                onClick = {
+                                    if (big != cat.key) {
+                                        big = cat.key
+                                        sub = null
                                     }
-                                    .padding(horizontal = 10.dp, vertical = 6.dp)
-                            ) {
-                                Text(
-                                    cat.label,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = if (sel) Color.White else TextSecondary
-                                )
-                            }
+                                }
+                            )
                         }
                     }
 
@@ -250,20 +200,11 @@ fun EditEntryDialog(
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             children.forEach { child ->
-                                val sel = child.key == sub
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(if (sel) BluePrimary else LIGHT_FILL)
-                                        .clickable { sub = if (sel) null else child.key }
-                                        .padding(horizontal = 10.dp, vertical = 6.dp)
-                                ) {
-                                    Text(
-                                        child.label,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = if (sel) Color.White else TextSecondary
-                                    )
-                                }
+                                SelectChip(
+                                    label = child.label,
+                                    selected = child.key == sub,
+                                    onClick = { sub = if (child.key == sub) null else child.key }
+                                )
                             }
                         }
                     }
@@ -274,7 +215,7 @@ fun EditEntryDialog(
                 HorizontalDivider(color = BlueLight)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = { onDelete(entry) }) {
-                        Text("删除", color = DANGER)
+                        Text("删除", color = DangerRed)
                     }
                     Spacer(Modifier.weight(1f))
                     TextButton(onClick = onDismiss) { Text("取消", color = TextSecondary) }

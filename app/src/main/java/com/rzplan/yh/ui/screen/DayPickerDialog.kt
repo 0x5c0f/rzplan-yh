@@ -26,18 +26,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import com.rzplan.yh.ui.util.DateFmt
 import com.rzplan.yh.ui.theme.BlueLight
 import com.rzplan.yh.ui.theme.BluePrimary
 import com.rzplan.yh.ui.theme.TextSecondary
-import java.text.SimpleDateFormat
 import java.util.Calendar
-import java.util.Date
-import java.util.Locale
 import kotlin.math.min
 
 /**
@@ -62,7 +60,6 @@ fun DayPickerDialog(
             }.timeInMillis
         )
     }
-    val fmt = remember { SimpleDateFormat("yyyy-MM-dd", Locale.CHINA) }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(shape = RoundedCornerShape(24.dp), color = Color.White) {
@@ -104,7 +101,6 @@ fun DayPickerDialog(
                     month = month,
                     selectedDay = selectedDay,
                     dayCounts = dayCounts,
-                    fmt = fmt,
                     onSelectDay = { selectedDay = it }
                 )
 
@@ -148,7 +144,6 @@ private fun CalendarGrid(
     month: Int,
     selectedDay: Long,
     dayCounts: Map<String, Int>,
-    fmt: SimpleDateFormat,
     onSelectDay: (Long) -> Unit
 ) {
     val firstCal = remember(year, month) {
@@ -163,7 +158,7 @@ private fun CalendarGrid(
     val cells = offset + daysInMonth
     val rows = (cells + 6) / 7
 
-    val todayKey = remember { fmt.format(Date(System.currentTimeMillis())) }
+    val todayKey = DateFmt.day(System.currentTimeMillis())
 
     Column {
         repeat(rows) { r ->
@@ -178,7 +173,7 @@ private fun CalendarGrid(
                                 set(year, month, dayNum)
                             }
                             val millis = cal.timeInMillis
-                            val key = fmt.format(Date(millis))
+                            val key = DateFmt.day(millis)
                             val count = dayCounts[key] ?: 0
                             val selected = selectedDay == millis
                             Column(

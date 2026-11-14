@@ -2,7 +2,6 @@ package com.rzplan.yh.ui.screen
 
 import android.widget.Toast
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,7 +22,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
@@ -59,20 +57,20 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import com.rzplan.yh.ui.components.AmountInputCard
+import com.rzplan.yh.ui.util.DateFmt
+import com.rzplan.yh.ui.components.SelectChip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -80,7 +78,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.rzplan.yh.data.AccountCategories
@@ -89,9 +86,7 @@ import com.rzplan.yh.ui.theme.BlueDark
 import com.rzplan.yh.ui.theme.BlueLight
 import com.rzplan.yh.ui.theme.BluePrimary
 import com.rzplan.yh.ui.theme.TextSecondary
-import java.text.SimpleDateFormat
 import java.util.Calendar
-import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToLong
 
@@ -182,8 +177,8 @@ fun AddEntryScreen(
             c1.get(Calendar.DAY_OF_YEAR) == c2.get(Calendar.DAY_OF_YEAR)
     }
     val dateText = remember(dateTime, isToday) {
-        val d = if (isToday) "今天" else SimpleDateFormat("M月d日", Locale.CHINA).format(Date(dateTime))
-        "$d ${SimpleDateFormat("HH:mm", Locale.CHINA).format(Date(dateTime))}"
+        val d = if (isToday) "今天" else DateFmt.monthDay(dateTime)
+        "$d ${DateFmt.time(dateTime)}"
     }
 
     val cats = AccountCategories.byType(type)
@@ -245,79 +240,35 @@ fun AddEntryScreen(
         ) {
             Spacer(Modifier.height(6.dp))
 
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-            ) {
-                Column(modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 2.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("¥", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                        TextField(
-                            value = amountText,
-                            onValueChange = { v ->
-                                val f = v.filter { it.isDigit() || it == '.' }
-                                if (f.count { it == '.' } <= 1 && f.length <= 12) amountText = f
-                            },
-                            placeholder = {
-                                Text(
-                                    "0.00",
-                                    style = MaterialTheme.typography.headlineMedium,
-                                    color = TextSecondary.copy(alpha = 0.45f)
-                                )
-                            },
-                            textStyle = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            colors = TextFieldDefaults.colors(
-                                focusedContainerColor = Color.Transparent,
-                                unfocusedContainerColor = Color.Transparent,
-                                focusedIndicatorColor = Color.Transparent,
-                                unfocusedIndicatorColor = Color.Transparent
-                            ),
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    HorizontalDivider(color = BlueLight, thickness = 1.dp)
-                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        TextField(
-                            value = note,
-                            onValueChange = { note = it },
-                            placeholder = { Text("点击添加备注", color = TextSecondary.copy(alpha = 0.6f)) },
-                            singleLine = true,
-                            colors = TextFieldDefaults.colors(
-                                focusedContainerColor = Color.Transparent,
-                                unfocusedContainerColor = Color.Transparent,
-                                focusedIndicatorColor = Color.Transparent,
-                                unfocusedIndicatorColor = Color.Transparent
-                            ),
-                            modifier = Modifier.weight(1f)
-                        )
-                        Icon(
-                            Icons.Default.PhotoCamera,
-                            contentDescription = "拍照识图",
-                            tint = TextSecondary.copy(alpha = 0.65f),
-                            modifier = Modifier
-                                .size(22.dp)
-                                .clickable {
-                                    Toast.makeText(context, "识图记账将在后续版本支持", Toast.LENGTH_SHORT).show()
-                                }
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Icon(
-                            Icons.Default.Image,
-                            contentDescription = "相册识图",
-                            tint = TextSecondary.copy(alpha = 0.65f),
-                            modifier = Modifier
-                                .size(22.dp)
-                                .clickable {
-                                    Toast.makeText(context, "识图记账将在后续版本支持", Toast.LENGTH_SHORT).show()
-                                }
-                        )
-                    }
+            AmountInputCard(
+                amountText = amountText,
+                onAmountChange = { amountText = it },
+                note = note,
+                onNoteChange = { note = it },
+                trailing = {
+                    Icon(
+                        Icons.Default.PhotoCamera,
+                        contentDescription = "拍照识图",
+                        tint = TextSecondary.copy(alpha = 0.65f),
+                        modifier = Modifier
+                            .size(22.dp)
+                            .clickable {
+                                Toast.makeText(context, "识图记账将在后续版本支持", Toast.LENGTH_SHORT).show()
+                            }
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Icon(
+                        Icons.Default.Image,
+                        contentDescription = "相册识图",
+                        tint = TextSecondary.copy(alpha = 0.65f),
+                        modifier = Modifier
+                            .size(22.dp)
+                            .clickable {
+                                Toast.makeText(context, "识图记账将在后续版本支持", Toast.LENGTH_SHORT).show()
+                            }
+                    )
                 }
-            }
+            )
 
             Spacer(Modifier.height(10.dp))
 
@@ -371,25 +322,13 @@ fun AddEntryScreen(
                             ) {
                                 children.forEach { child ->
                                     val sel = child.key == subCategory
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .background(if (sel) BluePrimary else Color(0xFFF3F7FF))
-                                            .border(
-                                                1.dp,
-                                                if (sel) BluePrimary else BlueLight,
-                                                RoundedCornerShape(12.dp)
-                                            )
-                                            .clickable { subCategory = if (sel) null else child.key }
-                                            .padding(horizontal = 11.dp, vertical = 5.dp)
-                                    ) {
-                                        Text(
-                                            child.label,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = if (sel) Color.White else TextSecondary,
-                                            fontWeight = if (sel) FontWeight.Medium else FontWeight.Normal
-                                        )
-                                    }
+                                    SelectChip(
+                                        label = child.label,
+                                        selected = sel,
+                                        onClick = { subCategory = if (sel) null else child.key },
+                                        horizontalPadding = 11.dp,
+                                        verticalPadding = 5.dp
+                                    )
                                 }
                             }
                         }

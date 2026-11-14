@@ -13,13 +13,35 @@ android {
         applicationId = "com.rzplan.yh"
         minSdk = 26
         targetSdk = 35
-        versionCode = 50
-        versionName = "0.8.0-beta"
+        versionCode = 51
+        versionName = "0.8.1-beta"
+        // 只保留中文资源，砍掉依赖库里几十种语言的无用翻译
+        resourceConfigurations += listOf("zh", "zh-rCN")
+    }
+
+    signingConfigs {
+        // beta 阶段正式包也用 debug 签名，方便直接安装体验
+        create("betaSign") {
+            storeFile = file("/home/user/.config/.android/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
     }
 
     buildTypes {
+        debug {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+        }
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            signingConfig = signingConfigs.getByName("betaSign")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -40,6 +62,9 @@ android {
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
+            excludes += "DebugProbesKt.bin"
+            excludes += "/META-INF/*.version"
+            excludes += "kotlin-tooling-metadata.json"
         }
     }
 }
@@ -53,7 +78,6 @@ dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.ui)
     implementation(libs.androidx.ui.graphics)
-    implementation(libs.androidx.ui.tooling.preview)
     implementation(libs.androidx.material3)
     implementation(libs.androidx.material.icons.extended)
     implementation(libs.androidx.navigation.compose)
@@ -65,5 +89,4 @@ dependencies {
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.okhttp)
 
-    debugImplementation(libs.androidx.ui.tooling)
 }

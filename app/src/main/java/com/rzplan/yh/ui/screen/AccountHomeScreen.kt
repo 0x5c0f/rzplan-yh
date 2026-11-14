@@ -41,14 +41,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.rzplan.yh.ui.components.SelectChip
+import com.rzplan.yh.ui.util.DateFmt
 import com.rzplan.yh.data.EntryEntity
 import com.rzplan.yh.ui.AccountViewModel
 import com.rzplan.yh.ui.theme.BlueLight
 import com.rzplan.yh.ui.theme.BluePrimary
 import com.rzplan.yh.ui.theme.TextSecondary
-import java.text.SimpleDateFormat
 import java.util.Calendar
-import java.util.Date
 import java.util.Locale
 
 /** 明细页时间范围筛选 */
@@ -101,8 +101,7 @@ fun AccountHomeScreen(
 
     // 每天有多少笔，供月历打点
     val dayCounts = remember(entries) {
-        val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.CHINA)
-        entries.groupingBy { fmt.format(Date(it.dateTime)) }.eachCount()
+        entries.groupingBy { DateFmt.day(it.dateTime) }.eachCount()
     }
 
     val filtered = remember(entries, range, customDay, todayStart, weekStart, monthStart) {
@@ -207,15 +206,27 @@ fun AccountHomeScreen(
         ) {
             // 指定某一天时，先显示这天的胶囊，点一下取消
             customDay?.let { day ->
-                FilterChipBox(selected = true, label = SimpleDateFormat("M月d日", Locale.CHINA).format(Date(day))) {
-                    customDay = null
-                }
+                SelectChip(
+                    label = DateFmt.monthDay(day),
+                    selected = true,
+                    onClick = { customDay = null },
+                    unselectedBg = Color.White.copy(alpha = 0.85f),
+                    horizontalPadding = 13.dp,
+                    corner = 14.dp
+                )
             }
             RangeFilter.entries.forEach { f ->
-                FilterChipBox(selected = customDay == null && f == range, label = f.label) {
-                    customDay = null
-                    range = f
-                }
+                SelectChip(
+                    label = f.label,
+                    selected = customDay == null && f == range,
+                    onClick = {
+                        customDay = null
+                        range = f
+                    },
+                    unselectedBg = Color.White.copy(alpha = 0.85f),
+                    horizontalPadding = 13.dp,
+                    corner = 14.dp
+                )
             }
         }
 
@@ -290,7 +301,6 @@ private fun EntryRow(
     categoryText: String,
     onClick: () -> Unit
 ) {
-    val df = remember { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA) }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -313,7 +323,7 @@ private fun EntryRow(
             )
         }
         Spacer(Modifier.height(2.dp))
-        val time = df.format(Date(entry.dateTime))
+        val time = DateFmt.dateTime(entry.dateTime)
         Text(
             if (entry.note.isNotBlank()) "${entry.note} · $time" else time,
             style = MaterialTheme.typography.bodySmall,
@@ -327,26 +337,6 @@ private fun EntryRow(
                 .fillMaxWidth()
                 .height(1.dp)
                 .background(BlueLight.copy(alpha = 0.7f))
-        )
-    }
-}
-
-/** 筛选胶囊：先 clip 再 clickable，涟漪才是圆角，不会露出方形底 */
-@Composable
-private fun FilterChipBox(selected: Boolean, label: String, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(14.dp)
-    Box(
-        modifier = Modifier
-            .clip(shape)
-            .background(if (selected) BluePrimary else Color.White.copy(alpha = 0.85f))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 13.dp, vertical = 6.dp)
-    ) {
-        Text(
-            label,
-            style = MaterialTheme.typography.bodySmall,
-            color = if (selected) Color.White else TextSecondary,
-            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal
         )
     }
 }

@@ -38,8 +38,6 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    suspend fun loadEntry(id: Long): EntryEntity? = dao.byId(id)
-
     fun deleteEntry(entry: EntryEntity) {
         viewModelScope.launch { dao.delete(entry) }
     }
