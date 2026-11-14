@@ -34,6 +34,10 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { dao.delete(entry) }
     }
 
+    fun updateEntry(entry: EntryEntity) {
+        viewModelScope.launch { dao.update(entry) }
+    }
+
     /** 今日 00:00 ~ 次日 00:00 */
     fun todayRange(): Pair<Long, Long> {
         val cal = Calendar.getInstance()

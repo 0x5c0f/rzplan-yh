@@ -58,6 +58,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface as M3Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
@@ -72,6 +73,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -79,6 +82,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.rzplan.yh.data.AccountCategories
 import com.rzplan.yh.ui.AccountViewModel
+import com.rzplan.yh.ui.theme.BlueDark
 import com.rzplan.yh.ui.theme.BlueLight
 import com.rzplan.yh.ui.theme.BluePrimary
 import com.rzplan.yh.ui.theme.Surface
@@ -284,43 +288,78 @@ fun AddEntryScreen(
             )
             Spacer(Modifier.height(8.dp))
 
-            // 键盘：左侧数字键盘 + 右侧日期/完成列
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9")).forEach { row ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            row.forEach { k ->
-                                KeyButton(k, Modifier.weight(1f)) { press(k) }
+            // 键盘区（Material You 质感面板）
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color(0xFFEDF3FF), Color(0xFFF9FBFF))
+                        ),
+                        RoundedCornerShape(24.dp)
+                    )
+                    .padding(10.dp)
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9")).forEach { row ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                row.forEach { k ->
+                                    KeyButton(k, Modifier.weight(1f)) { press(k) }
+                                }
                             }
                         }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            KeyButton(".", Modifier.weight(1f)) { press(".") }
+                            KeyButton("0", Modifier.weight(1f)) { press("0") }
+                            KeyButton(null, Modifier.weight(1f)) { press("back") }
+                        }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        KeyButton(".", Modifier.weight(1f)) { press(".") }
-                        KeyButton("0", Modifier.weight(1f)) { press("0") }
-                        KeyButton(null, Modifier.weight(1f)) { press("back") }
-                    }
-                }
-                // 右侧列
-                Column(modifier = Modifier.width(76.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(64.dp)
-                            .background(BlueLight, RoundedCornerShape(8.dp))
-                            .clickable { showDatePicker = true },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("日期", color = BluePrimary, style = MaterialTheme.typography.bodyMedium)
-                    }
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(144.dp)
-                            .background(if (canSave) BluePrimary else BluePrimary.copy(alpha = 0.4f), RoundedCornerShape(8.dp))
-                            .clickable(enabled = canSave) { save(stay = false) },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("完成", color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                    // 右侧列：日期 + 完成
+                    Column(modifier = Modifier.width(82.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        M3Surface(
+                            onClick = { showDatePicker = true },
+                            shape = RoundedCornerShape(18.dp),
+                            color = Color.White.copy(alpha = 0.95f),
+                            shadowElevation = 1.dp,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(62.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxSize(),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Text("日期", color = BluePrimary, style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    if (isToday) "今天" else SimpleDateFormat("M/d", Locale.CHINA).format(Date(dateTime)),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextSecondary
+                                )
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(154.dp)
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(
+                                    Brush.verticalGradient(
+                                        if (canSave) listOf(Color(0xFF4D8CFF), BluePrimary, BlueDark)
+                                        else listOf(Color(0xFFC3D3F0), Color(0xFFB0C2E6))
+                                    )
+                                )
+                                .clickable(enabled = canSave) { save(stay = false) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                "完成",
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                        }
                     }
                 }
             }
@@ -356,21 +395,22 @@ fun AddEntryScreen(
     }
 }
 
-/** 键盘按键 */
+/** 键盘按键：M3 Surface(onClick) 保证涟漪按圆角裁剪，白色半透明 + 轻阴影形成浮起质感 */
 @Composable
 private fun KeyButton(label: String?, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Box(
-        modifier = modifier
-            .height(48.dp)
-            .background(Surface, RoundedCornerShape(8.dp))
-            .border(1.dp, com.rzplan.yh.ui.theme.Divider, RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
+    M3Surface(
+        onClick = onClick,
+        modifier = modifier.height(50.dp),
+        shape = RoundedCornerShape(18.dp),
+        color = Color.White.copy(alpha = 0.95f),
+        shadowElevation = 1.dp
     ) {
-        if (label == null) {
-            Icon(Icons.Default.Backspace, contentDescription = "删除", tint = TextSecondary)
-        } else {
-            Text(label, style = MaterialTheme.typography.titleMedium)
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            if (label == null) {
+                Icon(Icons.Default.Backspace, contentDescription = "删除", tint = TextSecondary)
+            } else {
+                Text(label, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Medium)
+            }
         }
     }
 }

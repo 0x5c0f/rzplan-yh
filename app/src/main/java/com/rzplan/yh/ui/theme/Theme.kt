@@ -10,13 +10,19 @@ private val LightColorScheme = lightColorScheme(
     primaryContainer = BlueLight,
     onPrimaryContainer = BlueDark,
     secondary = Accent,
+    onSecondary = Surface,
+    secondaryContainer = BlueLight,
+    onSecondaryContainer = BlueDark,
+    tertiary = BlueDark,
+    onTertiary = Surface,
     background = Background,
     onBackground = TextPrimary,
     surface = Surface,
     onSurface = TextPrimary,
     surfaceVariant = BlueLight,
     onSurfaceVariant = TextSecondary,
-    outline = Divider
+    outline = Divider,
+    outlineVariant = Divider
 )
 
 @Composable

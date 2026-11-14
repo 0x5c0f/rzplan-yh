@@ -16,6 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface as M3Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
@@ -74,16 +75,16 @@ fun ReportScreen(viewModel: AccountViewModel) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("expense" to "支出", "income" to "收入").forEach { (t, label) ->
                 val sel = type == t
-                Box(
-                    modifier = Modifier
-                        .background(if (sel) BluePrimary else BlueLight, RoundedCornerShape(16.dp))
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
-                    contentAlignment = Alignment.Center
+                M3Surface(
+                    onClick = { type = t },
+                    shape = RoundedCornerShape(16.dp),
+                    color = if (sel) BluePrimary else BlueLight
                 ) {
                     Text(
                         label,
                         color = if (sel) Color.White else BluePrimary,
-                        style = MaterialTheme.typography.bodyMedium
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                     )
                 }
             }
