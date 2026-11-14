@@ -14,10 +14,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.imeAnimationTarget
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -53,11 +55,8 @@ import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.TrendingUp
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -67,9 +66,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.TimePicker
-import androidx.compose.material3.rememberDatePickerState
-import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -152,8 +148,7 @@ fun AddEntryScreen(
     var subExpanded by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf("") }
     var dateTime by remember { mutableStateOf(System.currentTimeMillis()) }
-    var showDate by remember { mutableStateOf(false) }
-    var showTime by remember { mutableStateOf(false) }
+    var showDateTime by remember { mutableStateOf(false) }
 
     fun switchType(t: String) {
         if (t == type) return
@@ -196,7 +191,7 @@ fun AddEntryScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .imePadding()
+            .windowInsetsPadding(WindowInsets.imeAnimationTarget)
             .padding(horizontal = 12.dp, vertical = 2.dp)
     ) {
         // ── 顶行：收支类型 + 日期时间（一个入口，先日期后时刻） ──
@@ -233,7 +228,7 @@ fun AddEntryScreen(
                 modifier = Modifier
                     .clip(RoundedCornerShape(16.dp))
                     .background(Color.White.copy(alpha = 0.9f))
-                    .clickable { showDate = true }
+                    .clickable { showDateTime = true }
                     .padding(horizontal = 10.dp, vertical = 6.dp)
             ) {
                 Text(dateText, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
@@ -437,53 +432,15 @@ fun AddEntryScreen(
         }
     }
 
-    // 日期 -> 时刻 连续选择（一个入口走完）
-    if (showDate) {
-        val state = rememberDatePickerState(initialSelectedDateMillis = dateTime)
-        DatePickerDialog(
-            onDismissRequest = { showDate = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    state.selectedDateMillis?.let { millis ->
-                        val old = Calendar.getInstance().apply { timeInMillis = dateTime }
-                        val c = Calendar.getInstance().apply {
-                            timeInMillis = millis
-                            set(Calendar.HOUR_OF_DAY, old.get(Calendar.HOUR_OF_DAY))
-                            set(Calendar.MINUTE, old.get(Calendar.MINUTE))
-                        }
-                        dateTime = c.timeInMillis
-                    }
-                    showDate = false
-                    showTime = true
-                }) { Text("下一步") }
-            },
-            dismissButton = { TextButton(onClick = { showDate = false }) { Text("取消") } }
-        ) { DatePicker(state = state) }
-    }
-
-    if (showTime) {
-        val cal = Calendar.getInstance().apply { timeInMillis = dateTime }
-        val state = rememberTimePickerState(
-            initialHour = cal.get(Calendar.HOUR_OF_DAY),
-            initialMinute = cal.get(Calendar.MINUTE),
-            is24Hour = true
-        )
-        AlertDialog(
-            onDismissRequest = { showTime = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    val c = Calendar.getInstance().apply {
-                        timeInMillis = dateTime
-                        set(Calendar.HOUR_OF_DAY, state.hour)
-                        set(Calendar.MINUTE, state.minute)
-                        set(Calendar.SECOND, 0)
-                    }
-                    dateTime = c.timeInMillis
-                    showTime = false
-                }) { Text("确定") }
-            },
-            dismissButton = { TextButton(onClick = { showTime = false }) { Text("跳过") } },
-            text = { Column { TimePicker(state = state) } }
+    // 年月日时分一体的滚轮弹窗
+    if (showDateTime) {
+        DateTimeWheelDialog(
+            initialMillis = dateTime,
+            onDismiss = { showDateTime = false },
+            onConfirm = {
+                dateTime = it
+                showDateTime = false
+            }
         )
     }
 }

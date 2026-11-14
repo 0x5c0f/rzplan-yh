@@ -9,9 +9,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
@@ -194,16 +194,14 @@ private sealed class AccountTab(val route: String, val label: String, val icon: 
 
 private val accountTabs = listOf(AccountTab.Detail, AccountTab.Add, AccountTab.Report)
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun AccountModule(onBack: () -> Unit) {
     val navController = rememberNavController()
     val accountViewModel: AccountViewModel = viewModel()
 
-    // 键盘弹起时隐藏底部 tab 栏，避免保存按钮与输入法之间出现一段空白
-    val density = LocalDensity.current
-    val imeBottom = WindowInsets.ime.getBottom(density)
-    val keyboardVisible = imeBottom > 0
+    // 只跟"是否可见"走，不在动画每一帧跟着 inset 变化重组，键盘弹出更跟手
+    val keyboardVisible = WindowInsets.isImeVisible
 
     Box(
         modifier = Modifier

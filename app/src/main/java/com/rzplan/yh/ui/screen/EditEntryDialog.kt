@@ -18,9 +18,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -28,9 +25,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TimePicker
-import androidx.compose.material3.rememberDatePickerState
-import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -76,8 +70,7 @@ fun EditEntryDialog(
     var sub by remember(entry) { mutableStateOf(entry.subCategory) }
     var note by remember(entry) { mutableStateOf(entry.note) }
     var dt by remember(entry) { mutableStateOf(entry.dateTime) }
-    var showDate by remember { mutableStateOf(false) }
-    var showTime by remember { mutableStateOf(false) }
+    var showDateTime by remember { mutableStateOf(false) }
 
     val children = AccountCategories.find(type, big)?.children.orEmpty()
 
@@ -224,7 +217,7 @@ fun EditEntryDialog(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("时间", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                     Spacer(Modifier.width(8.dp))
-                    TextButton(onClick = { showDate = true }) {
+                    TextButton(onClick = { showDateTime = true }) {
                         Text(
                             SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA).format(Date(dt)),
                             color = BluePrimary
@@ -248,55 +241,13 @@ fun EditEntryDialog(
         }
     }
 
-    if (showDate) {
-        val state = rememberDatePickerState(initialSelectedDateMillis = dt)
-        DatePickerDialog(
-            onDismissRequest = { showDate = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    state.selectedDateMillis?.let { millis ->
-                        val old = Calendar.getInstance().apply { timeInMillis = dt }
-                        val c = Calendar.getInstance().apply {
-                            timeInMillis = millis
-                            set(Calendar.HOUR_OF_DAY, old.get(Calendar.HOUR_OF_DAY))
-                            set(Calendar.MINUTE, old.get(Calendar.MINUTE))
-                        }
-                        dt = c.timeInMillis
-                    }
-                    showDate = false
-                    showTime = true
-                }) { Text("下一步") }
-            },
-            dismissButton = { TextButton(onClick = { showDate = false }) { Text("取消") } }
-        ) { DatePicker(state = state) }
-    }
-
-    if (showTime) {
-        val cal = Calendar.getInstance().apply { timeInMillis = dt }
-        val state = rememberTimePickerState(
-            initialHour = cal.get(Calendar.HOUR_OF_DAY),
-            initialMinute = cal.get(Calendar.MINUTE),
-            is24Hour = true
-        )
-        AlertDialog(
-            onDismissRequest = { showTime = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    val c = Calendar.getInstance().apply {
-                        timeInMillis = dt
-                        set(Calendar.HOUR_OF_DAY, state.hour)
-                        set(Calendar.MINUTE, state.minute)
-                        set(Calendar.SECOND, 0)
-                    }
-                    dt = c.timeInMillis
-                    showTime = false
-                }) { Text("确定") }
-            },
-            dismissButton = { TextButton(onClick = { showTime = false }) { Text("取消") } },
-            text = {
-                Column {
-                    TimePicker(state = state)
-                }
+    if (showDateTime) {
+        DateTimeWheelDialog(
+            initialMillis = dt,
+            onDismiss = { showDateTime = false },
+            onConfirm = {
+                dt = it
+                showDateTime = false
             }
         )
     }
