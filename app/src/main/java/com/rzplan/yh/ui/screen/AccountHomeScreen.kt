@@ -23,15 +23,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -54,7 +50,6 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
-import java.util.TimeZone
 
 /** 明细页时间范围筛选 */
 private enum class RangeFilter(val label: String) {
@@ -67,7 +62,6 @@ private enum class RangeFilter(val label: String) {
  * 记账首页：今日支出 / 本月支出 / 本月收入概览，金额默认打码。
  * 记录列表可滚动，默认只看本月，避免后期积累后一屏拉不完。
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AccountHomeScreen(
     viewModel: AccountViewModel
@@ -103,6 +97,12 @@ fun AccountHomeScreen(
             set(Calendar.MINUTE, 0)
             set(Calendar.SECOND, 0)
         }.timeInMillis
+    }
+
+    // 每天有多少笔，供月历打点
+    val dayCounts = remember(entries) {
+        val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.CHINA)
+        entries.groupingBy { fmt.format(Date(it.dateTime)) }.eachCount()
     }
 
     val filtered = remember(entries, range, customDay, todayStart, weekStart, monthStart) {
@@ -257,24 +257,15 @@ fun AccountHomeScreen(
     }
 
     if (showDatePicker) {
-        val dpState = rememberDatePickerState(initialSelectedDateMillis = customDay ?: System.currentTimeMillis())
-        DatePickerDialog(
-            onDismissRequest = { showDatePicker = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    dpState.selectedDateMillis?.let { utcMillis ->
-                        // M3 DatePicker 的毫秒是按 UTC 午夜算的，转回本地 0 点
-                        val utc = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply { timeInMillis = utcMillis }
-                        customDay = Calendar.getInstance().apply {
-                            clear()
-                            set(utc.get(Calendar.YEAR), utc.get(Calendar.MONTH), utc.get(Calendar.DAY_OF_MONTH))
-                        }.timeInMillis
-                    }
-                    showDatePicker = false
-                }) { Text("确定") }
-            },
-            dismissButton = { TextButton(onClick = { showDatePicker = false }) { Text("取消") } }
-        ) { DatePicker(state = dpState) }
+        DayPickerDialog(
+            initialMillis = customDay ?: System.currentTimeMillis(),
+            dayCounts = dayCounts,
+            onDismiss = { showDatePicker = false },
+            onConfirm = { day ->
+                customDay = day
+                showDatePicker = false
+            }
+        )
     }
 
     editing?.let { e ->
