@@ -132,8 +132,8 @@ private fun iconFor(key: String): ImageVector = when (key) {
 }
 
 /**
- * 记一笔：金额走系统数字键盘（点金额区唤起），分类是 5 列网格，
- * 底部常驻「再记一笔 / 保存」，不再自绘数字键盘（页面默认无键盘）。
+ * 记一笔：金额走系统数字键盘，分类为 5 列等宽网格（每行补齐空位，
+ * 不会出现最后一行被整行拉伸的横条），大类型点开即在该行下方就地展开子类型，再点收起。
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -149,6 +149,7 @@ fun AddEntryScreen(
         mutableStateOf(AccountCategories.byType(AccountCategories.TYPE_EXPENSE).first().key)
     }
     var subCategory by remember { mutableStateOf<String?>(null) }
+    var subExpanded by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf("") }
     var dateTime by remember { mutableStateOf(System.currentTimeMillis()) }
     var showDate by remember { mutableStateOf(false) }
@@ -159,6 +160,7 @@ fun AddEntryScreen(
         type = t
         bigCategory = AccountCategories.byType(t).first().key
         subCategory = null
+        subExpanded = false
     }
 
     val cents = ((amountText.toDoubleOrNull() ?: 0.0) * 100).roundToLong()
@@ -172,6 +174,7 @@ fun AddEntryScreen(
             amountText = ""
             note = ""
             subCategory = null
+            subExpanded = false
             dateTime = System.currentTimeMillis()
         } else onSaved()
     }
@@ -181,6 +184,10 @@ fun AddEntryScreen(
         val c2 = Calendar.getInstance()
         c1.get(Calendar.YEAR) == c2.get(Calendar.YEAR) &&
             c1.get(Calendar.DAY_OF_YEAR) == c2.get(Calendar.DAY_OF_YEAR)
+    }
+    val dateText = remember(dateTime, isToday) {
+        val d = if (isToday) "今天" else SimpleDateFormat("M月d日", Locale.CHINA).format(Date(dateTime))
+        "$d ${SimpleDateFormat("HH:mm", Locale.CHINA).format(Date(dateTime))}"
     }
 
     val cats = AccountCategories.byType(type)
@@ -192,7 +199,7 @@ fun AddEntryScreen(
             .imePadding()
             .padding(horizontal = 12.dp, vertical = 2.dp)
     ) {
-        // ── 顶行：收支类型 + 日期 / 时刻（分开可调） ──
+        // ── 顶行：收支类型 + 日期时间（一个入口，先日期后时刻） ──
         Row(verticalAlignment = Alignment.CenterVertically) {
             listOf(
                 AccountCategories.TYPE_EXPENSE to "支出",
@@ -222,18 +229,18 @@ fun AddEntryScreen(
                 }
             }
             Spacer(Modifier.weight(1f))
-            TabPill(
-                text = if (isToday) "今天" else SimpleDateFormat("M月d日", Locale.CHINA).format(Date(dateTime)),
-                onClick = { showDate = true }
-            )
-            Spacer(Modifier.width(6.dp))
-            TabPill(
-                text = SimpleDateFormat("HH:mm", Locale.CHINA).format(Date(dateTime)),
-                onClick = { showTime = true }
-            )
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color.White.copy(alpha = 0.9f))
+                    .clickable { showDate = true }
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+            ) {
+                Text(dateText, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+            }
         }
 
-        // ── 可滚动区：金额卡 + 分类网格 + 二级分类 ──
+        // ── 可滚动区 ──
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -250,11 +257,7 @@ fun AddEntryScreen(
             ) {
                 Column(modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 2.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            "¥",
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Bold
-                        )
+                        Text("¥", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                         TextField(
                             value = amountText,
                             onValueChange = { v ->
@@ -322,99 +325,73 @@ fun AddEntryScreen(
 
             Spacer(Modifier.height(10.dp))
 
-            // 一级分类：5 列网格
+            // 一级分类：5 列等宽，最后一行补空位
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(18.dp),
                 colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.96f)),
                 elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
             ) {
-                FlowRow(
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp),
-                    maxItemsInEachRow = 5,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    cats.forEach { cat ->
-                        val selected = cat.key == bigCategory
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clickable {
-                                    if (bigCategory != cat.key) {
+                Column(modifier = Modifier.padding(horizontal = 4.dp, vertical = 10.dp)) {
+                    cats.chunked(5).forEach { rowCats ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            rowCats.forEach { cat ->
+                                CategoryCell(
+                                    label = cat.label,
+                                    icon = iconFor(cat.key),
+                                    selected = cat.key == bigCategory,
+                                    hasChildren = cat.children.isNotEmpty(),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    if (bigCategory == cat.key) {
+                                        if (cat.children.isNotEmpty()) {
+                                            subExpanded = !subExpanded
+                                            if (!subExpanded) subCategory = null
+                                        }
+                                    } else {
                                         bigCategory = cat.key
                                         subCategory = null
+                                        subExpanded = cat.children.isNotEmpty()
                                     }
-                                },
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .background(if (selected) BluePrimary else Color(0xFFF3F7FF), CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    iconFor(cat.key),
-                                    contentDescription = cat.label,
-                                    tint = if (selected) Color.White else BluePrimary,
-                                    modifier = Modifier.size(20.dp)
-                                )
+                                }
                             }
-                            Spacer(Modifier.height(3.dp))
-                            Text(
-                                cat.label,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (selected) BluePrimary else TextSecondary,
-                                fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-                                textAlign = TextAlign.Center,
-                                maxLines = 1
-                            )
+                            repeat(5 - rowCats.size) { Spacer(Modifier.weight(1f)) }
                         }
-                    }
-                }
-            }
 
-            // 二级分类：点大类型后展开
-            if (children.isNotEmpty()) {
-                Spacer(Modifier.height(8.dp))
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.96f)),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-                ) {
-                    Column(modifier = Modifier.padding(10.dp)) {
-                        Text(
-                            "「${AccountCategories.find(type, bigCategory)?.label ?: ""}」的子类型",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary
-                        )
-                        Spacer(Modifier.height(7.dp))
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(7.dp),
-                            verticalArrangement = Arrangement.spacedBy(7.dp)
-                        ) {
-                            children.forEach { child ->
-                                val selected = child.key == subCategory
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(13.dp))
-                                        .background(if (selected) BluePrimary else Color.White)
-                                        .border(
-                                            1.dp,
-                                            if (selected) BluePrimary else BlueLight,
-                                            RoundedCornerShape(13.dp)
+                        // 选中大类型 -> 在本行下方就地展开子类型
+                        val selCat = rowCats.firstOrNull { it.key == bigCategory }
+                        if (selCat != null && children.isNotEmpty() && subExpanded) {
+                            FlowRow(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 8.dp, end = 8.dp, top = 2.dp, bottom = 2.dp),
+                                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                verticalArrangement = Arrangement.spacedBy(7.dp)
+                            ) {
+                                children.forEach { child ->
+                                    val sel = child.key == subCategory
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(if (sel) BluePrimary else Color(0xFFF3F7FF))
+                                            .border(
+                                                1.dp,
+                                                if (sel) BluePrimary else BlueLight,
+                                                RoundedCornerShape(12.dp)
+                                            )
+                                            .clickable { subCategory = if (sel) null else child.key }
+                                            .padding(horizontal = 11.dp, vertical = 5.dp)
+                                    ) {
+                                        Text(
+                                            child.label,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = if (sel) Color.White else TextSecondary,
+                                            fontWeight = if (sel) FontWeight.Medium else FontWeight.Normal
                                         )
-                                        .clickable { subCategory = child.key }
-                                        .padding(horizontal = 12.dp, vertical = 6.dp)
-                                ) {
-                                    Text(
-                                        child.label,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = if (selected) Color.White else TextSecondary,
-                                        fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal
-                                    )
+                                    }
                                 }
                             }
                         }
@@ -428,7 +405,7 @@ fun AddEntryScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 8.dp),
+                .padding(top = 6.dp, bottom = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             OutlinedButton(
@@ -455,16 +432,12 @@ fun AddEntryScreen(
                     .clickable(enabled = canSave) { doSave(false) },
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    "保存",
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.titleMedium
-                )
+                Text("保存", color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
             }
         }
     }
 
+    // 日期 -> 时刻 连续选择（一个入口走完）
     if (showDate) {
         val state = rememberDatePickerState(initialSelectedDateMillis = dateTime)
         DatePickerDialog(
@@ -481,7 +454,8 @@ fun AddEntryScreen(
                         dateTime = c.timeInMillis
                     }
                     showDate = false
-                }) { Text("确定") }
+                    showTime = true
+                }) { Text("下一步") }
             },
             dismissButton = { TextButton(onClick = { showDate = false }) { Text("取消") } }
         ) { DatePicker(state = state) }
@@ -508,24 +482,56 @@ fun AddEntryScreen(
                     showTime = false
                 }) { Text("确定") }
             },
-            dismissButton = { TextButton(onClick = { showTime = false }) { Text("取消") } },
-            text = {
-                Column { TimePicker(state = state) }
-            }
+            dismissButton = { TextButton(onClick = { showTime = false }) { Text("跳过") } },
+            text = { Column { TimePicker(state = state) } }
         )
     }
 }
 
-/** 顶部日期/时刻胶囊 */
+/** 单个分类格：整格可点、涟漪只限制在格内，不会糊成一条横条 */
 @Composable
-private fun TabPill(text: String, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(Color.White.copy(alpha = 0.9f))
-            .clickable { onClick() }
-            .padding(horizontal = 10.dp, vertical = 6.dp)
+private fun CategoryCell(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    hasChildren: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(text, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .background(if (selected) BluePrimary else Color(0xFFF3F7FF), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                icon,
+                contentDescription = label,
+                tint = if (selected) Color.White else BluePrimary,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+        Spacer(Modifier.height(3.dp))
+        Text(
+            label,
+            style = MaterialTheme.typography.bodySmall,
+            color = if (selected) BluePrimary else TextSecondary,
+            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+            textAlign = TextAlign.Center,
+            maxLines = 1
+        )
+        Box(
+            modifier = Modifier
+                .padding(top = 2.dp)
+                .size(4.dp)
+                .background(if (hasChildren) BlueLight else Color.Transparent, CircleShape)
+        )
     }
 }

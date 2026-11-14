@@ -220,17 +220,13 @@ fun EditEntryDialog(
                 )
                 Spacer(Modifier.height(10.dp))
 
-                // 日期 + 时刻（日期只到日，时刻单独可调）
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // 日期时间：一个入口，先日期后时刻
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("时间", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                    Spacer(Modifier.width(8.dp))
                     TextButton(onClick = { showDate = true }) {
                         Text(
-                            SimpleDateFormat("yyyy-MM-dd", Locale.CHINA).format(Date(dt)),
-                            color = BluePrimary
-                        )
-                    }
-                    TextButton(onClick = { showTime = true }) {
-                        Text(
-                            SimpleDateFormat("HH:mm", Locale.CHINA).format(Date(dt)),
+                            SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA).format(Date(dt)),
                             color = BluePrimary
                         )
                     }
@@ -268,7 +264,8 @@ fun EditEntryDialog(
                         dt = c.timeInMillis
                     }
                     showDate = false
-                }) { Text("确定") }
+                    showTime = true
+                }) { Text("下一步") }
             },
             dismissButton = { TextButton(onClick = { showDate = false }) { Text("取消") } }
         ) { DatePicker(state = state) }

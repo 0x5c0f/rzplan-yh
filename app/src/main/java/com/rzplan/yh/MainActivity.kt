@@ -6,8 +6,12 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
@@ -196,6 +200,11 @@ private fun AccountModule(onBack: () -> Unit) {
     val navController = rememberNavController()
     val accountViewModel: AccountViewModel = viewModel()
 
+    // 键盘弹起时隐藏底部 tab 栏，避免保存按钮与输入法之间出现一段空白
+    val density = LocalDensity.current
+    val imeBottom = WindowInsets.ime.getBottom(density)
+    val keyboardVisible = imeBottom > 0
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -222,35 +231,40 @@ private fun AccountModule(onBack: () -> Unit) {
                 )
             },
             bottomBar = {
-                NavigationBar(containerColor = Color(0xFFF3F7FF)) {
-                    val navBackStackEntry by navController.currentBackStackEntryAsState()
-                    val currentDestination = navBackStackEntry?.destination
-                    accountTabs.forEach { tab ->
-                        val selected = currentDestination?.hierarchy?.any {
-                            it.route?.substringBefore("?") == tab.route
-                        } == true
-                        NavigationBarItem(
-                            selected = selected,
-                            onClick = {
-                                navController.navigate(tab.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
-                            icon = {
-                                Icon(tab.icon, contentDescription = tab.label, tint = if (selected) BluePrimary else TextSecondary)
-                            },
-                            label = { Text(tab.label, color = if (selected) BluePrimary else TextSecondary) }
-                        )
+                if (!keyboardVisible) {
+                    NavigationBar(containerColor = Color(0xFFF3F7FF)) {
+                        val navBackStackEntry by navController.currentBackStackEntryAsState()
+                        val currentDestination = navBackStackEntry?.destination
+                        accountTabs.forEach { tab ->
+                            val selected = currentDestination?.hierarchy?.any {
+                                it.route?.substringBefore("?") == tab.route
+                            } == true
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = {
+                                    navController.navigate(tab.route) {
+                                        popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                },
+                                icon = {
+                                    Icon(tab.icon, contentDescription = tab.label, tint = if (selected) BluePrimary else TextSecondary)
+                                },
+                                label = { Text(tab.label, color = if (selected) BluePrimary else TextSecondary) }
+                            )
+                        }
                     }
                 }
-            }
+            },
+            contentWindowInsets = WindowInsets(0, 0, 0, 0)
         ) { innerPadding ->
             NavHost(
                 navController = navController,
                 startDestination = AccountTab.Detail.route,
-                modifier = Modifier.padding(innerPadding)
+                modifier = Modifier
+                    .padding(innerPadding)
+                    .consumeWindowInsets(innerPadding)
             ) {
                 composable(AccountTab.Detail.route) {
                     AccountHomeScreen(accountViewModel)
