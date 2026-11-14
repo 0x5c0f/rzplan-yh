@@ -2,9 +2,11 @@ package com.rzplan.yh.ui.screen
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,6 +14,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Visibility
@@ -34,15 +39,25 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.rzplan.yh.data.EntryEntity
 import com.rzplan.yh.ui.AccountViewModel
+import com.rzplan.yh.ui.theme.BlueLight
 import com.rzplan.yh.ui.theme.BluePrimary
 import com.rzplan.yh.ui.theme.TextSecondary
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
+/** 明细页时间范围筛选 */
+private enum class RangeFilter(val label: String) {
+    TODAY("今天"),
+    WEEK("近 7 天"),
+    MONTH("本月"),
+    ALL("全部")
+}
+
 /**
  * 记账首页：今日支出 / 本月支出 / 本月收入概览，金额默认打码。
- * 点击某条记录 -> 跳转到「记一笔」编辑（onEditEntry）。
+ * 记录列表可滚动，默认只看本月，避免后期积累后一屏拉不完。
  */
 @Composable
 fun AccountHomeScreen(
@@ -50,6 +65,7 @@ fun AccountHomeScreen(
 ) {
     var masked by remember { mutableStateOf(true) }
     var editing by remember { mutableStateOf<EntryEntity?>(null) }
+    var range by remember { mutableStateOf(RangeFilter.MONTH) }
     val entries by viewModel.allEntries.collectAsState(initial = emptyList())
 
     val (todayStart, todayEnd) = viewModel.todayRange()
@@ -67,11 +83,29 @@ fun AccountHomeScreen(
         it.type == "income" && it.dateTime in monthStart..monthEnd
     }.sumOf { it.amountFen } / 100.0
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp)
-    ) {
+    val weekStart = remember(todayStart) {
+        Calendar.getInstance().apply {
+            timeInMillis = todayStart
+            add(Calendar.DAY_OF_YEAR, -6)
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+        }.timeInMillis
+    }
+
+    val filtered = remember(entries, range, todayStart, weekStart, monthStart) {
+        val from = when (range) {
+            RangeFilter.TODAY -> todayStart
+            RangeFilter.WEEK -> weekStart
+            RangeFilter.MONTH -> monthStart
+            RangeFilter.ALL -> 0L
+        }
+        entries.filter { it.dateTime >= from }
+    }
+
+    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        Spacer(Modifier.height(8.dp))
+
         // 概览大卡片
         Box(
             modifier = Modifier
@@ -123,9 +157,46 @@ fun AccountHomeScreen(
             }
         }
 
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(16.dp))
 
-        if (entries.isEmpty()) {
+        // 标题 + 时间范围筛选
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("明细记录", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+            Spacer(Modifier.weight(1f))
+            Text("共 ${filtered.size} 笔", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+        }
+        Spacer(Modifier.height(8.dp))
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            RangeFilter.entries.forEach { f ->
+                val sel = f == range
+                Box(
+                    modifier = Modifier
+                        .background(
+                            if (sel) BluePrimary else Color.White.copy(alpha = 0.85f),
+                            RoundedCornerShape(14.dp)
+                        )
+                        .clickable { range = f }
+                        .padding(horizontal = 13.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        f.label,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (sel) Color.White else TextSecondary,
+                        fontWeight = if (sel) FontWeight.Medium else FontWeight.Normal
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        if (filtered.isEmpty()) {
             Column(
                 modifier = Modifier.fillMaxSize(),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -133,50 +204,23 @@ fun AccountHomeScreen(
             ) {
                 Text("✈️", style = MaterialTheme.typography.displayMedium)
                 Spacer(Modifier.height(8.dp))
-                Text("暂无记录~", color = TextSecondary, style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    if (entries.isEmpty()) "暂无记录~" else "这段时间没有记录",
+                    color = TextSecondary,
+                    style = MaterialTheme.typography.bodyLarge
+                )
+                Spacer(Modifier.height(16.dp))
             }
         } else {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("最近记录", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
-                Spacer(Modifier.weight(1f))
-                Text("点击可编辑", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
-            }
-            Spacer(Modifier.height(8.dp))
-            entries.take(20).forEach { e ->
-                val df = SimpleDateFormat("MM-dd HH:mm", Locale.CHINA)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { editing = e }
-                        .padding(vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        // 大类型 · 子类型
-                        Text(
-                            viewModel.categoryLabel(e.type, e.category, e.subCategory),
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        // 备注（有则展示，后面跟时间）
-                        val meta = if (e.note.isNotBlank())
-                            "${e.note} · ${df.format(Date(e.dateTime))}"
-                        else df.format(Date(e.dateTime))
-                        Text(
-                            meta,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    val sign = if (e.type == "expense") "-" else if (e.type == "income") "+" else ""
-                    Text(
-                        "$sign${String.format(Locale.CHINA, "%.2f", e.amountFen / 100.0)}",
-                        fontWeight = FontWeight.Bold,
-                        color = if (e.type == "expense") Color.Black else BluePrimary
+            LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(bottom = 16.dp)
+            ) {
+                items(filtered, key = { it.id }) { e ->
+                    EntryRow(
+                        entry = e,
+                        categoryText = viewModel.categoryLabel(e.type, e.category, e.subCategory),
+                        onClick = { editing = e }
                     )
                 }
             }
@@ -195,6 +239,53 @@ fun AccountHomeScreen(
                 viewModel.deleteEntry(it)
                 editing = null
             }
+        )
+    }
+}
+
+@Composable
+private fun EntryRow(
+    entry: EntryEntity,
+    categoryText: String,
+    onClick: () -> Unit
+) {
+    val df = remember { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA) }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 9.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                categoryText,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            val sign = if (entry.type == "expense") "-" else if (entry.type == "income") "+" else ""
+            Text(
+                "$sign${String.format(Locale.CHINA, "%.2f", entry.amountFen / 100.0)}",
+                fontWeight = FontWeight.Bold,
+                color = if (entry.type == "expense") Color.Black else BluePrimary
+            )
+        }
+        Spacer(Modifier.height(2.dp))
+        val time = df.format(Date(entry.dateTime))
+        Text(
+            if (entry.note.isNotBlank()) "${entry.note} · $time" else time,
+            style = MaterialTheme.typography.bodySmall,
+            color = TextSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(Modifier.height(6.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(BlueLight.copy(alpha = 0.7f))
         )
     }
 }
