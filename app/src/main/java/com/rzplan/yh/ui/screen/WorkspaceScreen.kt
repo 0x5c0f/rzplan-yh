@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.AddBox
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material3.Card
@@ -40,6 +41,7 @@ import com.rzplan.yh.ui.theme.TextSecondary
 @Composable
 fun WorkspaceScreen(
     onOpenWeather: () -> Unit,
+    onOpenAccount: () -> Unit,
     versionName: String = com.rzplan.yh.BuildConfig.VERSION_NAME
 ) {
     Column(
@@ -95,6 +97,38 @@ fun WorkspaceScreen(
                     Text("查看老家、农村地点的天气", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                 }
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "进入天气", tint = TextSecondary)
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        // 记账功能卡
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onOpenAccount),
+            colors = CardDefaults.cardColors(containerColor = Surface),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(20.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(56.dp)
+                        .background(BlueLight, RoundedCornerShape(16.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Default.AccountBalanceWallet, contentDescription = null, tint = BluePrimary, modifier = Modifier.size(32.dp))
+                }
+                Spacer(Modifier.width(16.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("记账", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Medium)
+                    Spacer(Modifier.height(2.dp))
+                    Text("记录收支，看清钱花在哪", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                }
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "进入记账", tint = TextSecondary)
             }
         }
 

@@ -8,7 +8,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.AddCircle
+import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -32,8 +35,12 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.rzplan.yh.ui.AccountViewModel
 import com.rzplan.yh.ui.WeatherViewModel
+import com.rzplan.yh.ui.screen.AccountHomeScreen
+import com.rzplan.yh.ui.screen.AddEntryScreen
 import com.rzplan.yh.ui.screen.LocationScreen
+import com.rzplan.yh.ui.screen.ReportScreen
 import com.rzplan.yh.ui.screen.SettingsScreen
 import com.rzplan.yh.ui.screen.WeatherScreen
 import com.rzplan.yh.ui.screen.WorkspaceScreen
@@ -56,9 +63,10 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/** 两级导航：一级「工作台」→ 二级「天气模块」（内含 天气/地点/设置 tab） */
+/** 两级导航：一级「工作台」→ 二级功能模块（天气 / 记账） */
 private const val ROUTE_WORKSPACE = "workspace"
 private const val ROUTE_WEATHER_MODULE = "weather_module"
+private const val ROUTE_ACCOUNT_MODULE = "account_module"
 
 private sealed class Tab(val route: String, val label: String, val icon: ImageVector) {
     data object Weather : Tab("weather", "天气", Icons.Default.Cloud)
@@ -77,10 +85,16 @@ private fun AppRoot(viewModel: WeatherViewModel) {
         startDestination = ROUTE_WORKSPACE
     ) {
         composable(ROUTE_WORKSPACE) {
-            WorkspaceScreen(onOpenWeather = { navController.navigate(ROUTE_WEATHER_MODULE) })
+            WorkspaceScreen(
+                onOpenWeather = { navController.navigate(ROUTE_WEATHER_MODULE) },
+                onOpenAccount = { navController.navigate(ROUTE_ACCOUNT_MODULE) }
+            )
         }
         composable(ROUTE_WEATHER_MODULE) {
             WeatherModule(viewModel = viewModel, onBack = { navController.popBackStack() })
+        }
+        composable(ROUTE_ACCOUNT_MODULE) {
+            AccountModule(onBack = { navController.popBackStack() })
         }
     }
 }
@@ -158,5 +172,84 @@ private fun WeatherModule(
             composable(Tab.Settings.route) { SettingsScreen(viewModel) }
         }
     }
+    }
+}
+
+/* ---------------- 记账模块 ---------------- */
+
+private sealed class AccountTab(val route: String, val label: String, val icon: ImageVector) {
+    data object Detail : AccountTab("account_detail", "明细", Icons.Default.ReceiptLong)
+    data object Add : AccountTab("account_add", "记一笔", Icons.Default.AddCircle)
+    data object Report : AccountTab("account_report", "报表", Icons.Default.BarChart)
+}
+
+private val accountTabs = listOf(AccountTab.Detail, AccountTab.Add, AccountTab.Report)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AccountModule(onBack: () -> Unit) {
+    val navController = rememberNavController()
+    val accountViewModel: AccountViewModel = viewModel()
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("一盒 · 记账") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回工作台")
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = Surface,
+                    titleContentColor = TextSecondary
+                )
+            )
+        },
+        bottomBar = {
+            NavigationBar {
+                val navBackStackEntry by navController.currentBackStackEntryAsState()
+                val currentDestination = navBackStackEntry?.destination
+                accountTabs.forEach { tab ->
+                    val selected = currentDestination?.hierarchy?.any { it.route == tab.route } == true
+                    NavigationBarItem(
+                        selected = selected,
+                        onClick = {
+                            navController.navigate(tab.route) {
+                                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        },
+                        icon = {
+                            Icon(tab.icon, contentDescription = tab.label, tint = if (selected) BluePrimary else TextSecondary)
+                        },
+                        label = { Text(tab.label, color = if (selected) BluePrimary else TextSecondary) }
+                    )
+                }
+            }
+        }
+    ) { innerPadding ->
+        NavHost(
+            navController = navController,
+            startDestination = AccountTab.Detail.route,
+            modifier = Modifier.padding(innerPadding)
+        ) {
+            composable(AccountTab.Detail.route) { AccountHomeScreen(accountViewModel) }
+            composable(AccountTab.Add.route) {
+                AddEntryScreen(
+                    viewModel = accountViewModel,
+                    onBack = {
+                        navController.navigate(AccountTab.Detail.route) {
+                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
+                    onSavedStay = {}
+                )
+            }
+            composable(AccountTab.Report.route) { ReportScreen(accountViewModel) }
+        }
     }
 }
