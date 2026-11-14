@@ -2,13 +2,14 @@ package com.rzplan.yh.ui.screen
 
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,9 +18,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AccountBalanceWallet
@@ -29,6 +33,7 @@ import androidx.compose.material.icons.filled.CallMade
 import androidx.compose.material.icons.filled.CallReceived
 import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.ChildCare
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DirectionsBus
 import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Flight
@@ -94,6 +99,9 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToLong
 
+private const val KEY_H = 48
+private const val KEY_GAP = 6
+
 /** 分类 key -> 图标 */
 private fun iconFor(key: String): ImageVector = when (key) {
     "transfer" -> Icons.Default.SwapHoriz
@@ -127,44 +135,42 @@ private fun iconFor(key: String): ImageVector = when (key) {
     else -> Icons.Default.MoreHoriz
 }
 
+/** 金额（分）转输入文本：整元不带小数，否则两位 */
+private fun fenToText(fen: Long): String =
+    if (fen % 100 == 0L) (fen / 100).toString() else String.format(Locale.CHINA, "%.2f", fen / 100.0)
+
+/**
+ * 记一笔。[editingEntry] 非空时为编辑模式，字段全部预填。
+ * onClose：关闭/保存后回明细列表。
+ */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun AddEntryScreen(
     viewModel: AccountViewModel,
-    onBack: () -> Unit,
-    onSavedStay: () -> Unit,
-    editingId: Long? = null
+    onClose: () -> Unit,
+    editingEntry: EntryEntity? = null
 ) {
     val context = LocalContext.current
+    val init = editingEntry
 
-    var type by remember { mutableStateOf(AccountCategories.TYPE_EXPENSE) }
-    var amountText by remember { mutableStateOf("") }
-    var bigCategory by remember { mutableStateOf(AccountCategories.expense.first().key) }
-    var subCategory by remember { mutableStateOf<String?>(null) }
-    var note by remember { mutableStateOf("") }
-    var dateTime by remember { mutableStateOf(System.currentTimeMillis()) }
-    var showDatePicker by remember { mutableStateOf(false) }
-    var loaded by remember { mutableStateOf(false) }
-
-    // 编辑模式：载入已有记录
-    LaunchedEffect(editingId) {
-        if (editingId != null && !loaded) {
-            viewModel.loadEntry(editingId)?.let { e ->
-                type = e.type
-                amountText = String.format(Locale.CHINA, "%.2f", e.amountFen / 100.0)
-                bigCategory = e.category
-                subCategory = e.subCategory
-                note = e.note
-                dateTime = e.dateTime
-            }
-            loaded = true
-        }
+    var type by remember(init) { mutableStateOf(init?.type ?: AccountCategories.TYPE_EXPENSE) }
+    var amountText by remember(init) { mutableStateOf(init?.let { fenToText(it.amountFen) } ?: "") }
+    var bigCategory by remember(init) {
+        mutableStateOf(init?.category ?: AccountCategories.byType(init?.type ?: AccountCategories.TYPE_EXPENSE).first().key)
     }
+    var subCategory by remember(init) { mutableStateOf(init?.subCategory) }
+    var note by remember(init) { mutableStateOf(init?.note ?: "") }
+    var dateTime by remember(init) { mutableStateOf(init?.dateTime ?: System.currentTimeMillis()) }
+    var showDatePicker by remember { mutableStateOf(false) }
+    // 编辑进入时金额是预填的：第一次按数字直接覆盖，避免"改不动"
+    var replaceOnDigit by remember(init) { mutableStateOf(init != null) }
 
     fun switchType(t: String) {
+        if (t == type) return
         type = t
         bigCategory = AccountCategories.byType(t).first().key
         subCategory = null
+        replaceOnDigit = false
     }
 
     val displayAmount = if (amountText.isEmpty()) "0.00" else amountText
@@ -173,42 +179,58 @@ fun AddEntryScreen(
 
     fun press(key: String) {
         when (key) {
-            "back" -> if (amountText.isNotEmpty()) amountText = amountText.dropLast(1)
-            "." -> if (!amountText.contains(".")) amountText = if (amountText.isEmpty()) "0." else "$amountText."
-            else -> {
-                if (amountText.contains(".")) {
-                    val decimals = amountText.substringAfter(".")
-                    if (decimals.length >= 2) return
+            "back" -> {
+                amountText = amountText.dropLast(1)
+                replaceOnDigit = false
+            }
+            "." -> {
+                if (replaceOnDigit) {
+                    amountText = "0."
+                    replaceOnDigit = false
+                } else if (!amountText.contains(".")) {
+                    amountText = if (amountText.isEmpty()) "0." else "$amountText."
                 }
+            }
+            else -> {
+                if (replaceOnDigit) {
+                    amountText = ""
+                    replaceOnDigit = false
+                }
+                val dotIdx = amountText.indexOf(".")
+                if (dotIdx >= 0 && amountText.length - dotIdx - 1 >= 2) return
+                if (dotIdx < 0 && amountText.length >= 9) return
                 amountText = if (amountText == "0") key else amountText + key
             }
         }
     }
 
-    fun buildEntity(): EntryEntity = EntryEntity(
-        id = editingId ?: 0,
-        type = type,
-        amountFen = cents,
-        category = bigCategory,
-        subCategory = subCategory,
-        note = note.trim(),
-        dateTime = dateTime
-    )
-
-    fun save(stay: Boolean) {
+    fun doSave(stay: Boolean) {
         if (!canSave) return
-        if (editingId != null) {
-            viewModel.updateEntry(buildEntity())
-            onBack()
+        if (init != null) {
+            // 编辑：subCategory 只有当大类型确有子分类时才存
+            val sub = if (AccountCategories.hasChildren(type, bigCategory)) subCategory else null
+            viewModel.updateEntry(
+                init.copy(
+                    type = type,
+                    amountFen = cents,
+                    category = bigCategory,
+                    subCategory = sub,
+                    note = note.trim(),
+                    dateTime = dateTime
+                )
+            )
+            viewModel.clearEdit()
+            onClose()
         } else {
-            viewModel.saveEntry(type, cents, bigCategory, subCategory, note.trim(), dateTime)
+            val sub = if (AccountCategories.hasChildren(type, bigCategory)) subCategory else null
+            viewModel.saveEntry(type, cents, bigCategory, sub, note.trim(), dateTime)
             if (stay) {
                 amountText = ""
                 note = ""
                 subCategory = null
                 dateTime = System.currentTimeMillis()
-                onSavedStay()
-            } else onBack()
+                replaceOnDigit = false
+            } else onClose()
         }
     }
 
@@ -219,22 +241,38 @@ fun AddEntryScreen(
             c1.get(Calendar.DAY_OF_YEAR) == c2.get(Calendar.DAY_OF_YEAR)
     }
 
-    val currentBig = AccountCategories.find(type, bigCategory)
-    val children = currentBig?.children.orEmpty()
+    val cats = AccountCategories.byType(type)
+    val children = AccountCategories.find(type, bigCategory)?.children.orEmpty()
+    val listState = rememberLazyListState()
 
-    // 整页柔和渐变，键盘不再单独画底板，消除硬边界
+    // 选中项自动滚入可视区（编辑预填时尤其重要）
+    LaunchedEffect(type, bigCategory) {
+        val idx = cats.indexOfFirst { it.key == bigCategory }
+        if (idx >= 0) listState.animateScrollToItem(idx)
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    listOf(Color(0xFFF6FAFF), Color(0xFFEAF2FF), Color(0xFFE3EDFF))
+                    listOf(Color(0xFFF6FAFF), Color(0xFFEDF3FF), Color(0xFFE4EEFF))
                 )
             )
     ) {
-        Column(modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 8.dp)) {
-            // 类型行 + 日期（只到年月日）
+        Column(modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 4.dp)) {
+
+            // ── 顶部：关闭 + 类型 + 日期（只到年月日） ──
             Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Default.Close,
+                    contentDescription = "关闭",
+                    tint = TextSecondary,
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clickable { onClose() }
+                        .padding(6.dp)
+                )
                 listOf(
                     AccountCategories.TYPE_EXPENSE to "支出",
                     AccountCategories.TYPE_INCOME to "收入",
@@ -243,7 +281,7 @@ fun AddEntryScreen(
                     Column(
                         modifier = Modifier
                             .clickable { switchType(t) }
-                            .padding(end = 20.dp, top = 4.dp, bottom = 4.dp),
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
@@ -265,218 +303,223 @@ fun AddEntryScreen(
                 M3Surface(
                     onClick = { showDatePicker = true },
                     shape = RoundedCornerShape(18.dp),
-                    color = Color.White.copy(alpha = 0.85f),
+                    color = Color.White.copy(alpha = 0.9f),
                     shadowElevation = 1.dp
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            if (isToday) "今天" else SimpleDateFormat("M月d日", Locale.CHINA).format(Date(dateTime)),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TextSecondary
-                        )
-                    }
+                    Text(
+                        if (isToday) "今天" else SimpleDateFormat("M月d日", Locale.CHINA).format(Date(dateTime)),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextSecondary,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                    )
                 }
             }
 
-            Spacer(Modifier.height(10.dp))
-
-            // 金额卡片：金额 + 备注 + 识图入口
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-            ) {
-                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("¥", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            displayAmount,
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = if (amountText.isEmpty()) TextSecondary.copy(alpha = 0.5f) else MaterialTheme.colorScheme.onBackground
-                        )
-                    }
-                    HorizontalDivider(color = BlueLight, thickness = 1.dp)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        TextField(
-                            value = note,
-                            onValueChange = { note = it },
-                            placeholder = { Text("点击添加备注", color = TextSecondary.copy(alpha = 0.6f)) },
-                            singleLine = true,
-                            colors = TextFieldDefaults.colors(
-                                focusedContainerColor = Color.Transparent,
-                                unfocusedContainerColor = Color.Transparent,
-                                focusedIndicatorColor = Color.Transparent,
-                                unfocusedIndicatorColor = Color.Transparent
-                            ),
-                            modifier = Modifier.weight(1f)
-                        )
-                        // 识图入口占位（后续接 OCR）
-                        Icon(
-                            Icons.Default.PhotoCamera,
-                            contentDescription = "拍照识图",
-                            tint = TextSecondary.copy(alpha = 0.7f),
-                            modifier = Modifier
-                                .size(24.dp)
-                                .clickable {
-                                    Toast.makeText(context, "识图记账将在后续版本支持", Toast.LENGTH_SHORT).show()
-                                }
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Icon(
-                            Icons.Default.Image,
-                            contentDescription = "相册识图",
-                            tint = TextSecondary.copy(alpha = 0.7f),
-                            modifier = Modifier
-                                .size(24.dp)
-                                .clickable {
-                                    Toast.makeText(context, "识图记账将在后续版本支持", Toast.LENGTH_SHORT).show()
-                                }
-                        )
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(10.dp))
-
-            // 一级分类（横向滚动）
-            Row(
+            // ── 上半区（可滚动，保证子分类永远可见可点） ──
+            Column(
                 modifier = Modifier
+                    .weight(1f)
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    .verticalScroll(rememberScrollState())
             ) {
-                AccountCategories.byType(type).forEach { cat ->
-                    val selected = cat.key == bigCategory
-                    Column(
-                        modifier = Modifier
-                            .width(62.dp)
-                            .clickable {
-                                bigCategory = cat.key
-                                subCategory = null
-                            },
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(42.dp)
-                                .background(
-                                    if (selected) BluePrimary else Color.White.copy(alpha = 0.9f),
-                                    CircleShape
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                iconFor(cat.key),
-                                contentDescription = cat.label,
-                                tint = if (selected) Color.White else BluePrimary,
-                                modifier = Modifier.size(21.dp)
-                            )
-                        }
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            cat.label,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (selected) BluePrimary else TextSecondary,
-                            textAlign = TextAlign.Center,
-                            maxLines = 1
-                        )
-                    }
-                }
-            }
-
-            // 二级分类（选中带子分类的大类型后展开）
-            if (children.isNotEmpty()) {
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(4.dp))
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.92f)),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                 ) {
-                    FlowRow(
-                        modifier = Modifier.padding(12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        children.forEach { child ->
-                            val selected = child.key == subCategory
-                            Row(
+                    Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("¥", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                displayAmount,
+                                style = MaterialTheme.typography.headlineMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = if (amountText.isEmpty()) TextSecondary.copy(alpha = 0.45f)
+                                else MaterialTheme.colorScheme.onBackground
+                            )
+                        }
+                        HorizontalDivider(color = BlueLight, thickness = 1.dp)
+                        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            TextField(
+                                value = note,
+                                onValueChange = { note = it },
+                                placeholder = { Text("点击添加备注", color = TextSecondary.copy(alpha = 0.6f)) },
+                                singleLine = true,
+                                colors = TextFieldDefaults.colors(
+                                    focusedContainerColor = Color.Transparent,
+                                    unfocusedContainerColor = Color.Transparent,
+                                    focusedIndicatorColor = Color.Transparent,
+                                    unfocusedIndicatorColor = Color.Transparent
+                                ),
+                                modifier = Modifier.weight(1f)
+                            )
+                            Icon(
+                                Icons.Default.PhotoCamera,
+                                contentDescription = "拍照识图",
+                                tint = TextSecondary.copy(alpha = 0.65f),
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(if (selected) BlueLight else Color.Transparent)
-                                    .clickable { subCategory = child.key }
-                                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                                    .size(24.dp)
+                                    .clickable {
+                                        Toast.makeText(context, "识图记账将在后续版本支持", Toast.LENGTH_SHORT).show()
+                                    }
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Icon(
+                                Icons.Default.Image,
+                                contentDescription = "相册识图",
+                                tint = TextSecondary.copy(alpha = 0.65f),
+                                modifier = Modifier
+                                    .size(24.dp)
+                                    .clickable {
+                                        Toast.makeText(context, "识图记账将在后续版本支持", Toast.LENGTH_SHORT).show()
+                                    }
+                            )
+                            Spacer(Modifier.width(2.dp))
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(8.dp))
+
+                // 一级分类
+                LazyRow(
+                    state = listState,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(horizontal = 2.dp)
+                ) {
+                    items(cats.size) { i ->
+                        val cat = cats[i]
+                        val selected = cat.key == bigCategory
+                        Column(
+                            modifier = Modifier
+                                .width(60.dp)
+                                .clickable {
+                                    if (bigCategory != cat.key) {
+                                        bigCategory = cat.key
+                                        subCategory = null
+                                    }
+                                },
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(42.dp)
+                                    .background(if (selected) BluePrimary else Color.White, CircleShape),
+                                contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    iconFor(bigCategory),
-                                    contentDescription = null,
-                                    tint = if (selected) BluePrimary else TextSecondary,
-                                    modifier = Modifier.size(16.dp)
+                                    iconFor(cat.key),
+                                    contentDescription = cat.label,
+                                    tint = if (selected) Color.White else BluePrimary,
+                                    modifier = Modifier.size(21.dp)
                                 )
-                                Spacer(Modifier.width(5.dp))
-                                Text(
-                                    child.label,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = if (selected) BluePrimary else TextSecondary
-                                )
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                cat.label,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (selected) BluePrimary else TextSecondary,
+                                fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+
+                // 二级分类
+                if (children.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.95f)),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp)) {
+                            Text(
+                                "选择「${AccountCategories.find(type, bigCategory)?.label ?: ""}」的子类型",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextSecondary
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                children.forEach { child ->
+                                    val selected = child.key == subCategory
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(13.dp))
+                                            .background(if (selected) BluePrimary else Color.White)
+                                            .border(
+                                                width = 1.dp,
+                                                color = if (selected) BluePrimary else BlueLight,
+                                                shape = RoundedCornerShape(13.dp)
+                                            )
+                                            .clickable { subCategory = child.key }
+                                            .padding(horizontal = 12.dp, vertical = 7.dp)
+                                    ) {
+                                        Text(
+                                            child.label,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = if (selected) Color.White else TextSecondary,
+                                            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
                 }
+                Spacer(Modifier.height(4.dp))
             }
 
-            Spacer(Modifier.weight(1f))
-
-            // 键盘：3 列数字 + 右列（删除/完成）
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Column(modifier = Modifier.weight(3f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // ── 键盘：固定高度，不用 weight，避免无界测量导致卡死 ──
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height((KEY_H * 4 + KEY_GAP * 3).dp),
+                horizontalArrangement = Arrangement.spacedBy(KEY_GAP.dp)
+            ) {
+                Column(modifier = Modifier.weight(3f), verticalArrangement = Arrangement.spacedBy(KEY_GAP.dp)) {
                     listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9")).forEach { row ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(KEY_GAP.dp)) {
                             row.forEach { k -> KeyButton(k, Modifier.weight(1f)) { press(k) } }
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(KEY_GAP.dp)) {
                         KeyButton(".", Modifier.weight(1f)) { press(".") }
                         KeyButton("0", Modifier.weight(1f)) { press("0") }
-                        KeyButton("再记一笔", Modifier.weight(1f), small = true, enabled = canSave) { save(stay = true) }
+                        KeyButton("再记一笔", Modifier.weight(1f), small = true, enabled = canSave) { doSave(true) }
                     }
                 }
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(modifier = Modifier.weight(1f)) {
                     KeyButton(null, Modifier.fillMaxWidth()) { press("back") }
+                    Spacer(Modifier.height(KEY_GAP.dp))
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .weight(1f)
+                            .height((KEY_H * 3 + KEY_GAP * 2).dp)
                             .clip(RoundedCornerShape(18.dp))
                             .background(
                                 Brush.verticalGradient(
-                                    if (canSave) listOf(Color(0xFF4D8CFF), BluePrimary, BlueDark)
-                                    else listOf(Color(0xFFC3D3F0), Color(0xFFB0C2E6))
+                                    if (canSave) listOf(Color(0xFF5A94FF), BluePrimary, BlueDark)
+                                    else listOf(Color(0xFFC9D7F2), Color(0xFFB7C7E8))
                                 )
                             )
-                            .clickable(enabled = canSave) { save(stay = false) },
+                            .clickable(enabled = canSave) { doSave(false) },
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            "完成",
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            style = MaterialTheme.typography.titleMedium
-                        )
+                        Text(if (init != null) "保存" else "完成", color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
                     }
                 }
             }
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(4.dp))
         }
     }
 
@@ -503,7 +546,7 @@ fun AddEntryScreen(
     }
 }
 
-/** 键盘按键：涟漪按圆角裁剪，白色半透明 + 轻阴影 */
+/** 键帽：白色半透明 + 圆角 + 轻阴影，涟漪按圆角裁剪 */
 @Composable
 private fun KeyButton(
     label: String?,
@@ -514,15 +557,15 @@ private fun KeyButton(
 ) {
     M3Surface(
         onClick = onClick,
-        modifier = modifier.height(52.dp),
+        modifier = modifier.height(KEY_H.dp),
         enabled = enabled,
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(16.dp),
         color = Color.White.copy(alpha = if (enabled) 0.95f else 0.55f),
         shadowElevation = 1.dp
     ) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             when {
-                label == null -> Icon(Icons.Default.Backspace, contentDescription = "删除", tint = TextSecondary)
+                label == null -> Icon(Icons.Default.Backspace, contentDescription = "删除", tint = TextSecondary, modifier = Modifier.size(20.dp))
                 small -> Text(
                     label,
                     style = MaterialTheme.typography.bodySmall,

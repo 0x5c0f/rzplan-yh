@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.rzplan.yh.data.EntryEntity
 import com.rzplan.yh.ui.AccountViewModel
 import com.rzplan.yh.ui.theme.BluePrimary
 import com.rzplan.yh.ui.theme.TextSecondary
@@ -46,7 +47,7 @@ import java.util.Locale
 @Composable
 fun AccountHomeScreen(
     viewModel: AccountViewModel,
-    onEditEntry: (Long) -> Unit = {}
+    onEditEntry: (EntryEntity) -> Unit = {}
 ) {
     var masked by remember { mutableStateOf(true) }
     val entries by viewModel.allEntries.collectAsState(initial = emptyList())
@@ -146,7 +147,7 @@ fun AccountHomeScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { onEditEntry(e.id) }
+                        .clickable { onEditEntry(e) }
                         .padding(vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {

@@ -4,6 +4,9 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -27,16 +30,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
-import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import androidx.navigation.navArgument
 import com.rzplan.yh.ui.AccountViewModel
 import com.rzplan.yh.ui.WeatherViewModel
 import com.rzplan.yh.ui.screen.AccountHomeScreen
@@ -193,81 +196,88 @@ private fun AccountModule(onBack: () -> Unit) {
     val navController = rememberNavController()
     val accountViewModel: AccountViewModel = viewModel()
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("一盒 · 记账") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回工作台")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Surface,
-                    titleContentColor = TextSecondary
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color(0xFFF7FAFF), Color(0xFFEFF4FF), Color(0xFFE6EEFF))
                 )
             )
-        },
-        bottomBar = {
-            NavigationBar {
-                val navBackStackEntry by navController.currentBackStackEntryAsState()
-                val currentDestination = navBackStackEntry?.destination
-                accountTabs.forEach { tab ->
-                    val selected = currentDestination?.hierarchy?.any {
-                        it.route?.substringBefore("?") == tab.route
-                    } == true
-                    NavigationBarItem(
-                        selected = selected,
-                        onClick = {
-                            navController.navigate(tab.route) {
+    ) {
+        Scaffold(
+            containerColor = Color.Transparent,
+            topBar = {
+                TopAppBar(
+                    title = { Text("一盒 · 记账") },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回工作台")
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = Color.Transparent,
+                        titleContentColor = TextSecondary
+                    )
+                )
+            },
+            bottomBar = {
+                NavigationBar(containerColor = Color(0xFFF3F7FF)) {
+                    val navBackStackEntry by navController.currentBackStackEntryAsState()
+                    val currentDestination = navBackStackEntry?.destination
+                    accountTabs.forEach { tab ->
+                        val selected = currentDestination?.hierarchy?.any {
+                            it.route?.substringBefore("?") == tab.route
+                        } == true
+                        NavigationBarItem(
+                            selected = selected,
+                            onClick = {
+                                // 切走 tab 时退出编辑态，避免下次进「记一笔」还带着旧记录
+                                accountViewModel.clearEdit()
+                                navController.navigate(tab.route) {
+                                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
+                            },
+                            icon = {
+                                Icon(tab.icon, contentDescription = tab.label, tint = if (selected) BluePrimary else TextSecondary)
+                            },
+                            label = { Text(tab.label, color = if (selected) BluePrimary else TextSecondary) }
+                        )
+                    }
+                }
+            }
+        ) { innerPadding ->
+            NavHost(
+                navController = navController,
+                startDestination = AccountTab.Detail.route,
+                modifier = Modifier.padding(innerPadding)
+            ) {
+                composable(AccountTab.Detail.route) {
+                    AccountHomeScreen(accountViewModel) { entry ->
+                        accountViewModel.startEdit(entry)
+                        navController.navigate(AccountTab.Add.route) {
+                            launchSingleTop = true
+                        }
+                    }
+                }
+                composable(AccountTab.Add.route) {
+                    AddEntryScreen(
+                        viewModel = accountViewModel,
+                        onClose = {
+                            accountViewModel.clearEdit()
+                            navController.navigate(AccountTab.Detail.route) {
                                 popUpTo(navController.graph.findStartDestination().id) { saveState = true }
                                 launchSingleTop = true
                                 restoreState = true
                             }
                         },
-                        icon = {
-                            Icon(tab.icon, contentDescription = tab.label, tint = if (selected) BluePrimary else TextSecondary)
-                        },
-                        label = { Text(tab.label, color = if (selected) BluePrimary else TextSecondary) }
+                        editingEntry = accountViewModel.editingEntry
                     )
                 }
+                composable(AccountTab.Report.route) { ReportScreen(accountViewModel) }
             }
-        }
-    ) { innerPadding ->
-        NavHost(
-            navController = navController,
-            startDestination = AccountTab.Detail.route,
-            modifier = Modifier.padding(innerPadding)
-        ) {
-            composable(AccountTab.Detail.route) {
-                AccountHomeScreen(accountViewModel) { entryId ->
-                    navController.navigate("account_add?entryId=$entryId")
-                }
-            }
-            composable(
-                route = "account_add?entryId={entryId}",
-                arguments = listOf(
-                    navArgument("entryId") {
-                        type = NavType.LongType
-                        defaultValue = -1L
-                    }
-                )
-            ) { backStackEntry ->
-                val entryId = backStackEntry.arguments?.getLong("entryId")?.takeIf { it > 0 }
-                AddEntryScreen(
-                    viewModel = accountViewModel,
-                    onBack = {
-                        navController.navigate(AccountTab.Detail.route) {
-                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
-                    },
-                    onSavedStay = {},
-                    editingId = entryId
-                )
-            }
-            composable(AccountTab.Report.route) { ReportScreen(accountViewModel) }
         }
     }
 }
