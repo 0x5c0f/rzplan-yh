@@ -26,8 +26,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.rzplan.yh.data.EntryEntity
 import com.rzplan.yh.ui.AccountViewModel
@@ -110,18 +112,17 @@ fun ReportScreen(viewModel: AccountViewModel) {
             KpiCard("最高单笔(元)", fmt(max), Modifier.weight(1f))
         }
 
+        val typeLabel = if (type == "expense") "支出" else "收入"
+        val buckets = remember(period, filtered, type) { buildBuckets(period, filtered) }
+
         Spacer(Modifier.height(20.dp))
 
-        // 趋势图占位
-        SectionCard("支出趋势") {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(140.dp)
-                    .background(BlueLight, RoundedCornerShape(12.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                Text("趋势图（后续版本）", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
+        // 趋势图：标题跟着收支类型走，数据按周期分桶
+        SectionCard("${typeLabel}趋势") {
+            if (filtered.isEmpty()) {
+                Text("暂无数据", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
+            } else {
+                TrendChart(period = period, buckets = buckets)
             }
         }
 
@@ -216,5 +217,134 @@ private fun SectionCard(title: String, content: @Composable ColumnScope.() -> Un
         Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
         Spacer(Modifier.height(10.dp))
         content()
+    }
+}
+
+
+/** 按周期把记录切成等分桶，返回 (标签, 该桶金额分) */
+private fun buildBuckets(period: Period, entries: List<EntryEntity>): List<Pair<String, Long>> {
+    val cal = Calendar.getInstance().apply {
+        set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+    }
+    val out = mutableListOf<Pair<String, Long>>()
+    when (period) {
+        Period.WEEK -> {
+            val dow = cal.get(Calendar.DAY_OF_WEEK)
+            cal.add(Calendar.DAY_OF_MONTH, -(if (dow == Calendar.SUNDAY) 6 else dow - 2))
+            repeat(7) {
+                val from = cal.timeInMillis
+                cal.add(Calendar.DAY_OF_MONTH, 1)
+                val to = cal.timeInMillis
+                val sum = entries.filter { it.dateTime in from until to }.sumOf { e -> e.amountFen }
+                val label = when (cal.get(Calendar.DAY_OF_WEEK)) {
+                    Calendar.MONDAY -> "一"
+                    Calendar.TUESDAY -> "二"
+                    Calendar.WEDNESDAY -> "三"
+                    Calendar.THURSDAY -> "四"
+                    Calendar.FRIDAY -> "五"
+                    Calendar.SATURDAY -> "六"
+                    else -> "日"
+                }
+                out += label to sum
+            }
+        }
+        Period.MONTH -> {
+            cal.set(Calendar.DAY_OF_MONTH, 1)
+            val days = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
+            repeat(days) { i ->
+                val from = cal.timeInMillis
+                cal.add(Calendar.DAY_OF_MONTH, 1)
+                val to = cal.timeInMillis
+                val sum = entries.filter { it.dateTime in from until to }.sumOf { e -> e.amountFen }
+                out += "${i + 1}" to sum
+            }
+        }
+        Period.YEAR -> {
+            cal.set(Calendar.DAY_OF_YEAR, 1)
+            repeat(12) { i ->
+                val from = cal.timeInMillis
+                cal.add(Calendar.MONTH, 1)
+                val to = cal.timeInMillis
+                val sum = entries.filter { it.dateTime in from until to }.sumOf { e -> e.amountFen }
+                out += "${i + 1}" to sum
+            }
+        }
+    }
+    return out
+}
+
+/** 柱状趋势图：高度按当期最大值归一，底部按周期稀疏标注刻度 */
+@Composable
+private fun TrendChart(period: Period, buckets: List<Pair<String, Long>>) {
+    val maxFen = buckets.maxOfOrNull { it.second } ?: 0L
+    val maxHeight = 110.dp
+
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Text("最高 ", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+            Text(
+                String.format(Locale.CHINA, "%.2f", maxFen / 100.0),
+                style = MaterialTheme.typography.bodySmall,
+                color = BluePrimary,
+                fontWeight = FontWeight.Medium
+            )
+            Spacer(Modifier.weight(1f))
+            Text("单位：元", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+        }
+        Spacer(Modifier.height(8.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth().height(maxHeight),
+            verticalAlignment = Alignment.Bottom
+        ) {
+            buckets.forEach { (_, fen) ->
+                val ratio = if (maxFen <= 0L) 0f else fen.toFloat() / maxFen
+                val h = when {
+                    fen <= 0L -> 2.dp
+                    else -> (maxHeight.value * ratio).dp.coerceAtLeast(4.dp)
+                }
+                Box(
+                    modifier = Modifier.weight(1f).padding(horizontal = if (buckets.size > 15) 1.dp else 3.dp),
+                    contentAlignment = Alignment.BottomCenter
+                ) {
+                    val shape = RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp)
+                    val bg = if (fen <= 0L) {
+                        Modifier.background(BlueLight, shape)
+                    } else {
+                        Modifier.background(
+                            Brush.verticalGradient(listOf(BluePrimary, BluePrimary.copy(alpha = 0.5f))),
+                            shape
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(h)
+                            .then(bg)
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(5.dp))
+
+        Row(modifier = Modifier.fillMaxWidth()) {
+            buckets.forEachIndexed { i, (label, _) ->
+                val show = when (period) {
+                    Period.WEEK -> true
+                    Period.MONTH -> i == 0 || i == 4 || i == 9 || i == 14 || i == 19 || i == 24 || i == buckets.lastIndex
+                    Period.YEAR -> i % 2 == 0
+                }
+                Text(
+                    if (show) label else "",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextSecondary,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
     }
 }
