@@ -68,7 +68,7 @@ fun AccountHomeScreen(
 ) {
     var masked by remember { mutableStateOf(true) }
     var editing by remember { mutableStateOf<EntryEntity?>(null) }
-    var range by remember { mutableStateOf(RangeFilter.MONTH) }
+    var range by remember { mutableStateOf(RangeFilter.TODAY) }
     // 指定单日查询：非空时优先，忽略上面的范围胶囊
     var customDay by remember { mutableStateOf<Long?>(null) }
     var showDatePicker by remember { mutableStateOf(false) }

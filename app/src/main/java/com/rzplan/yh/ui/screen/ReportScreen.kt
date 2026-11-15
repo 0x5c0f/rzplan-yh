@@ -18,8 +18,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface as M3Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -33,6 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.rzplan.yh.data.EntryEntity
 import com.rzplan.yh.ui.AccountViewModel
+import com.rzplan.yh.ui.components.SelectChip
 import com.rzplan.yh.ui.theme.BlueLight
 import com.rzplan.yh.ui.theme.BluePrimary
 import com.rzplan.yh.ui.theme.Divider
@@ -63,10 +62,18 @@ fun ReportScreen(viewModel: AccountViewModel) {
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
-        // 周期切换
-        TabRow(selectedTabIndex = period.ordinal, containerColor = Surface) {
+        // 周期切换：改用胶囊，避免 TabRow 的方形涟漪
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Period.entries.forEach { p ->
-                Tab(selected = period == p, onClick = { period = p }, text = { Text(p.label) })
+                SelectChip(
+                    label = p.label,
+                    selected = period == p,
+                    onClick = { period = p },
+                    unselectedBg = BlueLight,
+                    horizontalPadding = 26.dp,
+                    verticalPadding = 7.dp,
+                    corner = 16.dp
+                )
             }
         }
         Spacer(Modifier.height(12.dp))
