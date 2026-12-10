@@ -132,10 +132,17 @@ fun ReportScreen(viewModel: AccountViewModel) {
                         label = m.label,
                         selected = mode == m,
                         onClick = {
-                            if (m == PeriodMode.CUSTOM) showRangePicker = true
-                            else {
-                                mode = m
-                                anchor = System.currentTimeMillis()
+                            mode = m
+                            anchor = System.currentTimeMillis()
+                            if (m == PeriodMode.CUSTOM && customStart == null) {
+                                val cal = Calendar.getInstance()
+                                val to = startOfDay(cal.timeInMillis)
+                                val from = Calendar.getInstance().apply {
+                                    timeInMillis = to
+                                    add(Calendar.DAY_OF_MONTH, -6)
+                                }.timeInMillis
+                                customStart = from
+                                customEnd = to
                             }
                         },
                         unselectedBg = BlueLight,
@@ -160,8 +167,8 @@ fun ReportScreen(viewModel: AccountViewModel) {
                 modifier = Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(10.dp))
-                    .clickable(enabled = mode != PeriodMode.CUSTOM) {
-                        if (mode != PeriodMode.CUSTOM) showPeriodPicker = true
+                    .clickable {
+                        if (mode == PeriodMode.CUSTOM) showRangePicker = true else showPeriodPicker = true
                     }
                     .padding(vertical = 4.dp),
                 horizontalArrangement = Arrangement.Center,
@@ -173,14 +180,12 @@ fun ReportScreen(viewModel: AccountViewModel) {
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Medium
                 )
-                if (mode != PeriodMode.CUSTOM) {
-                    Icon(
-                        Icons.Default.ArrowDropDown,
-                        contentDescription = "选择周期",
-                        tint = TextSecondary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
+                Icon(
+                    Icons.Default.ArrowDropDown,
+                    contentDescription = "选择周期",
+                    tint = TextSecondary,
+                    modifier = Modifier.size(18.dp)
+                )
             }
             IconButton(
                 onClick = { anchor = shiftAnchor(mode, anchor, 1) },
