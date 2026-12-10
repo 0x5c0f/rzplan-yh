@@ -146,14 +146,7 @@ fun ReportScreen(viewModel: AccountViewModel) {
                 }
             }
             Spacer(Modifier.weight(1f))
-            SelectChip(
-                label = typeLabel,
-                selected = true,
-                onClick = { type = if (type == "expense") "income" else "expense" },
-                horizontalPadding = 12.dp,
-                verticalPadding = 6.dp,
-                corner = 15.dp
-            )
+            TypeSwitch(current = type, onSwitch = { type = it })
         }
 
         Spacer(Modifier.height(10.dp))
@@ -167,8 +160,8 @@ fun ReportScreen(viewModel: AccountViewModel) {
                 modifier = Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(10.dp))
-                    .clickable {
-                        if (mode == PeriodMode.CUSTOM) showRangePicker = true else showPeriodPicker = true
+                    .clickable(enabled = mode != PeriodMode.CUSTOM) {
+                        if (mode != PeriodMode.CUSTOM) showPeriodPicker = true
                     }
                     .padding(vertical = 4.dp),
                 horizontalArrangement = Arrangement.Center,
@@ -180,12 +173,14 @@ fun ReportScreen(viewModel: AccountViewModel) {
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Medium
                 )
-                Icon(
-                    Icons.Default.ArrowDropDown,
-                    contentDescription = "选择周期",
-                    tint = TextSecondary,
-                    modifier = Modifier.size(18.dp)
-                )
+                if (mode != PeriodMode.CUSTOM) {
+                    Icon(
+                        Icons.Default.ArrowDropDown,
+                        contentDescription = "选择周期",
+                        tint = TextSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
             IconButton(
                 onClick = { anchor = shiftAnchor(mode, anchor, 1) },
@@ -871,3 +866,40 @@ private fun SectionCard(title: String, content: @Composable ColumnScope.() -> Un
 }
 
 private fun fmtMoney(v: Double): String = String.format(Locale.CHINA, "%,.2f", v)
+
+/** 收入 / 支出 切换：当前项字号放大加粗，另一项缩小变灰 */
+@Composable
+private fun TypeSwitch(current: String, onSwitch: (String) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        TypeWord(
+            text = "收入",
+            active = current == "income",
+            onClick = { onSwitch("income") }
+        )
+        Text(
+            "/",
+            color = TextSecondary.copy(alpha = 0.6f),
+            fontSize = 12.sp,
+            modifier = Modifier.padding(horizontal = 4.dp)
+        )
+        TypeWord(
+            text = "支出",
+            active = current == "expense",
+            onClick = { onSwitch("expense") }
+        )
+    }
+}
+
+@Composable
+private fun TypeWord(text: String, active: Boolean, onClick: () -> Unit) {
+    Text(
+        text,
+        fontSize = if (active) 17.sp else 13.sp,
+        fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+        color = if (active) BluePrimary else TextSecondary.copy(alpha = 0.65f),
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 3.dp)
+    )
+}
