@@ -47,6 +47,7 @@ fun DayPickerDialog(
     initialMillis: Long,
     dayCounts: Map<String, Int>,
     onDismiss: () -> Unit,
+    title: String = "选择日期",
     onConfirm: (Long) -> Unit
 ) {
     val initCal = remember(initialMillis) { Calendar.getInstance().apply { timeInMillis = initialMillis } }
@@ -64,6 +65,14 @@ fun DayPickerDialog(
     Dialog(onDismissRequest = onDismiss) {
         Surface(shape = RoundedCornerShape(24.dp), color = Color.White) {
             Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp)) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(6.dp))
                 // 月份切换
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                     NavArrow("‹") {
