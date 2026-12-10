@@ -226,3 +226,308 @@ private fun CalendarGrid(
         }
     }
 }
+
+/**
+ * 时间段选择：一个日历里点两下就选完起止，
+ * 第一次点是开始、第二次点是结束，中间自动铺一条浅蓝底，
+ * 还给了近 7 天 / 近 30 天 / 本月 / 今年 的快捷范围。
+ */
+@Composable
+fun DayRangePickerDialog(
+    initialStart: Long?,
+    initialEnd: Long?,
+    dayCounts: Map<String, Int>,
+    onDismiss: () -> Unit,
+    onConfirm: (Long, Long) -> Unit
+) {
+    val base = initialStart ?: System.currentTimeMillis()
+    val initCal = remember(base) { Calendar.getInstance().apply { timeInMillis = base } }
+    var year by remember { mutableIntStateOf(initCal.get(Calendar.YEAR)) }
+    var month by remember { mutableIntStateOf(initCal.get(Calendar.MONTH)) }
+    var startMs by remember { mutableStateOf(initialStart) }
+    var endMs by remember { mutableStateOf(if (initialStart != null) initialEnd else null) }
+
+    fun onTapDay(ms: Long) {
+        val s = startMs
+        val e = endMs
+        when {
+            s == null || (s != null && e != null) -> {
+                startMs = ms
+                endMs = null
+            }
+            ms < s -> {
+                endMs = s
+                startMs = ms
+            }
+            else -> endMs = ms
+        }
+    }
+
+    fun quickRange(fromCal: Calendar, toCal: Calendar) {
+        startMs = startOfDayLocal(fromCal.timeInMillis)
+        endMs = startOfDayLocal(toCal.timeInMillis)
+        year = toCal.get(Calendar.YEAR)
+        month = toCal.get(Calendar.MONTH)
+    }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(shape = RoundedCornerShape(24.dp), color = Color.White) {
+            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp)) {
+                Text(
+                    "选择时间段",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    if (endMs == null) "点一下选开始，再点一下选结束"
+                    else "已选好，可再点一天重新选",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextSecondary,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(8.dp))
+
+                // 起止回显
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    RangeEndChip(
+                        label = "开始",
+                        value = startMs?.let { DateFmt.monthDay(it) } ?: "未选",
+                        active = endMs == null,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text("→", color = TextSecondary, modifier = Modifier.padding(horizontal = 8.dp))
+                    RangeEndChip(
+                        label = "结束",
+                        value = endMs?.let { DateFmt.monthDay(it) } ?: "未选",
+                        active = endMs != null,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                Spacer(Modifier.height(10.dp))
+
+                // 快捷范围
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    QuickChip("近7天") {
+                        val to = Calendar.getInstance()
+                        val from = Calendar.getInstance().apply { add(Calendar.DAY_OF_MONTH, -6) }
+                        quickRange(from, to)
+                    }
+                    QuickChip("近30天") {
+                        val to = Calendar.getInstance()
+                        val from = Calendar.getInstance().apply { add(Calendar.DAY_OF_MONTH, -29) }
+                        quickRange(from, to)
+                    }
+                    QuickChip("本月") {
+                        val to = Calendar.getInstance()
+                        val from = Calendar.getInstance().apply { set(Calendar.DAY_OF_MONTH, 1) }
+                        quickRange(from, to)
+                    }
+                    QuickChip("今年") {
+                        val to = Calendar.getInstance()
+                        val from = Calendar.getInstance().apply { set(Calendar.DAY_OF_YEAR, 1) }
+                        quickRange(from, to)
+                    }
+                }
+
+                Spacer(Modifier.height(8.dp))
+
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    NavArrow("‹") {
+                        if (month == 0) { month = 11; year -= 1 } else month -= 1
+                    }
+                    Text(
+                        "${year}年${month + 1}月",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.weight(1f)
+                    )
+                    NavArrow("›") {
+                        if (month == 11) { month = 0; year += 1 } else month += 1
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    listOf("日", "一", "二", "三", "四", "五", "六").forEach {
+                        Text(
+                            it,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+
+                RangeCalendarGrid(
+                    year = year,
+                    month = month,
+                    startMs = startMs,
+                    endMs = endMs,
+                    dayCounts = dayCounts,
+                    onSelectDay = { onTapDay(it) }
+                )
+
+                Spacer(Modifier.height(8.dp))
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = onDismiss) { Text("取消", color = TextSecondary) }
+                    TextButton(
+                        onClick = {
+                            val s = startMs
+                            val e = endMs
+                            if (s != null && e != null) onConfirm(s, e)
+                        },
+                        enabled = startMs != null && endMs != null
+                    ) {
+                        Text(
+                            "确定",
+                            color = if (startMs != null && endMs != null) BluePrimary else TextSecondary.copy(alpha = 0.5f),
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RangeEndChip(label: String, value: String, active: Boolean, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (active) BluePrimary.copy(alpha = 0.12f) else Color(0xFFF4F6FA))
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+    ) {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+        Text(
+            value,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+            color = if (active) BluePrimary else TextSecondary
+        )
+    }
+}
+
+@Composable
+private fun QuickChip(text: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(BlueLight)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 9.dp, vertical = 5.dp)
+    ) {
+        Text(text, style = MaterialTheme.typography.labelSmall, color = BluePrimary)
+    }
+}
+
+@Composable
+private fun RangeCalendarGrid(
+    year: Int,
+    month: Int,
+    startMs: Long?,
+    endMs: Long?,
+    dayCounts: Map<String, Int>,
+    onSelectDay: (Long) -> Unit
+) {
+    val firstCal = remember(year, month) {
+        Calendar.getInstance().apply {
+            clear()
+            set(year, month, 1)
+        }
+    }
+    val daysInMonth = firstCal.getActualMaximum(Calendar.DAY_OF_MONTH)
+    val offset = firstCal.get(Calendar.DAY_OF_WEEK) - 1
+    val rows = (offset + daysInMonth + 6) / 7
+    val todayKey = DateFmt.day(System.currentTimeMillis())
+    val s = startMs?.let { startOfDayLocal(it) }
+    val e = endMs?.let { startOfDayLocal(it) }
+
+    Column {
+        repeat(rows) { r ->
+            Row(modifier = Modifier.fillMaxWidth()) {
+                repeat(7) { c ->
+                    val dayNum = r * 7 + c - offset + 1
+                    Box(modifier = Modifier.weight(1f).height(46.dp), contentAlignment = Alignment.Center) {
+                        if (dayNum in 1..daysInMonth) {
+                            val millis = Calendar.getInstance().apply {
+                                clear()
+                                set(year, month, dayNum)
+                            }.timeInMillis
+                            val key = DateFmt.day(millis)
+                            val count = dayCounts[key] ?: 0
+                            val isStart = s != null && millis == s
+                            val isEnd = e != null && millis == e
+                            val inRange = s != null && e != null && millis in s..e
+                            val endpoint = isStart || isEnd
+
+                            // 区间底
+                            if (inRange && !endpoint) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(38.dp)
+                                        .background(BlueLight)
+                                )
+                            }
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(CircleShape)
+                                    .background(if (endpoint) BluePrimary else Color.Transparent)
+                                    .clickable { onSelectDay(millis) }
+                            ) {
+                                Text(
+                                    dayNum.toString(),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = if (endpoint || key == todayKey) FontWeight.Bold else FontWeight.Normal,
+                                    color = when {
+                                        endpoint -> Color.White
+                                        inRange -> BluePrimary
+                                        key == todayKey -> BluePrimary
+                                        else -> MaterialTheme.colorScheme.onBackground
+                                    }
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .size(4.dp)
+                                        .background(
+                                            when {
+                                                count <= 0 -> Color.Transparent
+                                                endpoint -> Color.White.copy(alpha = 0.9f)
+                                                else -> BluePrimary.copy(alpha = 0.3f + 0.7f * min(count / 4f, 1f))
+                                            },
+                                            CircleShape
+                                        )
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun startOfDayLocal(ms: Long): Long = Calendar.getInstance().apply {
+    timeInMillis = ms
+    set(Calendar.HOUR_OF_DAY, 0)
+    set(Calendar.MINUTE, 0)
+    set(Calendar.SECOND, 0)
+    set(Calendar.MILLISECOND, 0)
+}.timeInMillis

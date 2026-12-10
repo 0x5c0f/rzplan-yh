@@ -78,8 +78,7 @@ fun ReportScreen(viewModel: AccountViewModel) {
     var type by remember { mutableStateOf("expense") }
     var customStart by remember { mutableStateOf<Long?>(null) }
     var customEnd by remember { mutableStateOf<Long?>(null) }
-    // 0 关闭 / 1 选开始 / 2 选结束
-    var pickStep by remember { mutableIntStateOf(0) }
+    var showRangePicker by remember { mutableStateOf(false) }
 
     val span = remember(mode, anchor, customStart, customEnd) {
         spanOf(mode, anchor, customStart, customEnd)
@@ -131,7 +130,7 @@ fun ReportScreen(viewModel: AccountViewModel) {
                         label = m.label,
                         selected = mode == m,
                         onClick = {
-                            if (m == PeriodMode.CUSTOM) pickStep = 1
+                            if (m == PeriodMode.CUSTOM) showRangePicker = true
                             else {
                                 mode = m
                                 anchor = System.currentTimeMillis()
@@ -178,6 +177,17 @@ fun ReportScreen(viewModel: AccountViewModel) {
                     Icons.Default.ChevronRight,
                     contentDescription = "下一期",
                     tint = if (isFuturePeriod(mode, anchor)) TextSecondary.copy(alpha = 0.3f) else TextSecondary
+                )
+            }
+            if (mode != PeriodMode.CUSTOM && !isCurrentPeriod(mode, anchor)) {
+                Text(
+                    "回到最新",
+                    fontSize = 10.sp,
+                    color = BluePrimary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { anchor = System.currentTimeMillis() }
+                        .padding(horizontal = 4.dp, vertical = 3.dp)
                 )
             }
         }
@@ -297,24 +307,17 @@ fun ReportScreen(viewModel: AccountViewModel) {
         Spacer(Modifier.height(24.dp))
     }
 
-    if (pickStep > 0) {
-        DayPickerDialog(
-            initialMillis = if (pickStep == 1) System.currentTimeMillis() else (customStart ?: System.currentTimeMillis()),
+    if (showRangePicker) {
+        DayRangePickerDialog(
+            initialStart = customStart,
+            initialEnd = customEnd,
             dayCounts = dayCounts,
-            title = if (pickStep == 1) "选择开始日期" else "选择结束日期",
-            onDismiss = { pickStep = 0 },
-            onConfirm = { day ->
-                if (pickStep == 1) {
-                    customStart = day
-                    customEnd = null
-                    pickStep = 2
-                } else {
-                    val s = customStart ?: day
-                    customStart = min(s, day)
-                    customEnd = maxOf(s, day)
-                    mode = PeriodMode.CUSTOM
-                    pickStep = 0
-                }
+            onDismiss = { showRangePicker = false },
+            onConfirm = { s, e ->
+                customStart = s
+                customEnd = e
+                mode = PeriodMode.CUSTOM
+                showRangePicker = false
             }
         )
     }
@@ -398,6 +401,12 @@ private fun shiftAnchor(mode: PeriodMode, anchor: Long, delta: Int): Long {
         PeriodMode.CUSTOM -> cal.add(Calendar.DAY_OF_MONTH, delta)
     }
     return cal.timeInMillis
+}
+
+private fun isCurrentPeriod(mode: PeriodMode, anchor: Long): Boolean {
+    val span = spanOf(mode, anchor, null, null)
+    val now = System.currentTimeMillis()
+    return now >= span.start && now < span.end
 }
 
 private fun isFuturePeriod(mode: PeriodMode, anchor: Long): Boolean {
