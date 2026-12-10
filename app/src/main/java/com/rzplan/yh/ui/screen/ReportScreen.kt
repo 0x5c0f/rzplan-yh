@@ -238,26 +238,24 @@ fun ReportScreen(viewModel: AccountViewModel) {
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(Modifier.width(8.dp))
-                    if (deltaPct != null) {
-                        Text(
-                            String.format(
-                                Locale.CHINA, "%s%.1f%%",
-                                if (deltaPct >= 0) "↑" else "↓",
-                                kotlin.math.abs(deltaPct)
-                            ),
-                            color = Color.White.copy(alpha = 0.92f),
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(bottom = 4.dp)
-                        )
-                    }
-                }
-                if (deltaPct != null) {
+                    // 没有环比数据时也占住位置，卡片高度才不会随周期切换跳动
                     Text(
-                        "较上一${unitName(mode)}",
-                        color = Color.White.copy(alpha = 0.7f),
-                        style = MaterialTheme.typography.labelSmall
+                        if (deltaPct == null) "—"
+                        else String.format(
+                            Locale.CHINA, "%s%.1f%%",
+                            if (deltaPct >= 0) "↑" else "↓",
+                            kotlin.math.abs(deltaPct)
+                        ),
+                        color = Color.White.copy(alpha = 0.92f),
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(bottom = 4.dp)
                     )
                 }
+                Text(
+                    if (deltaPct == null) "较上一${unitName(mode)}暂无数据" else "较上一${unitName(mode)}",
+                    color = Color.White.copy(alpha = 0.7f),
+                    style = MaterialTheme.typography.labelSmall
+                )
                 Spacer(Modifier.height(12.dp))
                 Row(modifier = Modifier.fillMaxWidth()) {
                     SummaryMini("收入", totalIncome, Modifier.weight(1f))
