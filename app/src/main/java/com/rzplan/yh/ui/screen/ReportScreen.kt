@@ -105,6 +105,7 @@ fun ReportScreen(viewModel: AccountViewModel) {
             .sumOf { it.amountFen }
     }
     val deltaPct = if (prevTotal > 0L) (total - prevTotal) * 100.0 / prevTotal else null
+    val showDelta = (mode == PeriodMode.WEEK || mode == PeriodMode.MONTH) && deltaPct != null
 
     val now = System.currentTimeMillis()
     val effectiveDays = remember(span, now) { elapsedDays(span, now) }
@@ -238,12 +239,13 @@ fun ReportScreen(viewModel: AccountViewModel) {
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(Modifier.width(8.dp))
-                    // 没有环比数据时也占住位置，卡片高度才不会随周期切换跳动
+                    // 只有周/月做环比更贴合使用习惯；年和自定义不显示，
+                    // 但照样占住这一行的高度，切周期时卡片不会上下跳
                     Text(
-                        if (deltaPct == null) "—"
+                        if (!showDelta) " "
                         else String.format(
                             Locale.CHINA, "%s%.1f%%",
-                            if (deltaPct >= 0) "↑" else "↓",
+                            if (deltaPct!! >= 0) "↑" else "↓",
                             kotlin.math.abs(deltaPct)
                         ),
                         color = Color.White.copy(alpha = 0.92f),
@@ -252,7 +254,7 @@ fun ReportScreen(viewModel: AccountViewModel) {
                     )
                 }
                 Text(
-                    if (deltaPct == null) "较上一${unitName(mode)}暂无数据" else "较上一${unitName(mode)}",
+                    if (showDelta) "较上一${unitName(mode)}" else " ",
                     color = Color.White.copy(alpha = 0.7f),
                     style = MaterialTheme.typography.labelSmall
                 )
