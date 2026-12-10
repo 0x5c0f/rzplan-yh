@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -473,13 +474,26 @@ private fun RangeCalendarGrid(
                             val inRange = s != null && e != null && millis in s..e
                             val endpoint = isStart || isEnd
 
-                            // 区间底
-                            if (inRange && !endpoint) {
+                            // 区间底：整格铺满高度，行与行之间才能连成一条；
+                            // 起止格只铺半格，外侧做圆角，和圆点接上
+                            if (inRange) {
+                                val bandShape = when {
+                                    isStart -> RoundedCornerShape(topStart = 14.dp, bottomStart = 14.dp)
+                                    isEnd -> RoundedCornerShape(topEnd = 14.dp, bottomEnd = 14.dp)
+                                    else -> RoundedCornerShape(0.dp)
+                                }
                                 Box(
                                     modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(38.dp)
-                                        .background(BlueLight)
+                                        .fillMaxHeight()
+                                        .fillMaxWidth(if (endpoint) 0.5f else 1f)
+                                        .align(
+                                            when {
+                                                isStart -> Alignment.CenterEnd
+                                                isEnd -> Alignment.CenterStart
+                                                else -> Alignment.Center
+                                            }
+                                        )
+                                        .background(BlueLight, bandShape)
                                 )
                             }
                             Column(
@@ -531,3 +545,265 @@ private fun startOfDayLocal(ms: Long): Long = Calendar.getInstance().apply {
     set(Calendar.SECOND, 0)
     set(Calendar.MILLISECOND, 0)
 }.timeInMillis
+
+/**
+ * 周 / 月 / 年 的单选切换窗：
+ * 周 → 月历里点一天，跳到那一天所在的周；
+ * 月 → 12 个月格；年 → 12 个年份格。点一下即生效。
+ */
+@Composable
+internal fun PeriodPickDialog(
+    mode: PeriodMode,
+    anchor: Long,
+    onDismiss: () -> Unit,
+    onPick: (Long) -> Unit
+) {
+    val cal = remember(anchor) { Calendar.getInstance().apply { timeInMillis = anchor } }
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(shape = RoundedCornerShape(24.dp), color = Color.White) {
+            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp)) {
+                Text(
+                    when (mode) {
+                        PeriodMode.WEEK -> "选择周（点一天）"
+                        PeriodMode.MONTH -> "选择月份"
+                        PeriodMode.YEAR -> "选择年份"
+                        PeriodMode.CUSTOM -> "选择时间段"
+                    },
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(10.dp))
+
+                when (mode) {
+                    PeriodMode.WEEK -> WeekPickCalendar(
+                        anchor = anchor,
+                        onPick = onPick
+                    )
+
+                    PeriodMode.MONTH -> MonthPickGrid(
+                        initYear = cal.get(Calendar.YEAR),
+                        anchorMonth = cal.get(Calendar.MONTH),
+                        onPick = { y, m ->
+                            onPick(
+                                Calendar.getInstance().apply {
+                                    clear()
+                                    set(y, m, 1)
+                                }.timeInMillis
+                            )
+                        }
+                    )
+
+                    else -> YearPickGrid(
+                        initYear = cal.get(Calendar.YEAR),
+                        anchorYear = cal.get(Calendar.YEAR),
+                        onPick = { y ->
+                            onPick(
+                                Calendar.getInstance().apply {
+                                    clear()
+                                    set(y, 0, 1)
+                                }.timeInMillis
+                            )
+                        }
+                    )
+                }
+
+                Spacer(Modifier.height(6.dp))
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = onDismiss) { Text("取消", color = TextSecondary) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WeekPickCalendar(anchor: Long, onPick: (Long) -> Unit) {
+    val a = remember(anchor) { Calendar.getInstance().apply { timeInMillis = anchor } }
+    var year by remember { mutableIntStateOf(a.get(Calendar.YEAR)) }
+    var month by remember { mutableIntStateOf(a.get(Calendar.MONTH)) }
+    val anchorDay = remember(anchor) { startOfDayLocal(anchor) }
+    val todayKey = DateFmt.day(System.currentTimeMillis())
+
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            NavArrow("‹") { if (month == 0) { month = 11; year -= 1 } else month -= 1 }
+            Text(
+                "${year}年${month + 1}月",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.weight(1f)
+            )
+            NavArrow("›") { if (month == 11) { month = 0; year += 1 } else month += 1 }
+        }
+        Spacer(Modifier.height(6.dp))
+        Row(modifier = Modifier.fillMaxWidth()) {
+            listOf("日", "一", "二", "三", "四", "五", "六").forEach {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        SingleMonthGrid(
+            year = year,
+            month = month,
+            selected = anchorDay,
+            todayKey = todayKey,
+            onSelect = onPick
+        )
+    }
+}
+
+@Composable
+private fun SingleMonthGrid(
+    year: Int,
+    month: Int,
+    selected: Long,
+    todayKey: String,
+    onSelect: (Long) -> Unit
+) {
+    val firstCal = remember(year, month) {
+        Calendar.getInstance().apply {
+            clear()
+            set(year, month, 1)
+        }
+    }
+    val daysInMonth = firstCal.getActualMaximum(Calendar.DAY_OF_MONTH)
+    val offset = firstCal.get(Calendar.DAY_OF_WEEK) - 1
+    val rows = (offset + daysInMonth + 6) / 7
+
+    Column {
+        repeat(rows) { r ->
+            Row(modifier = Modifier.fillMaxWidth()) {
+                repeat(7) { c ->
+                    val dayNum = r * 7 + c - offset + 1
+                    Box(modifier = Modifier.weight(1f).height(44.dp), contentAlignment = Alignment.Center) {
+                        if (dayNum in 1..daysInMonth) {
+                            val ms = Calendar.getInstance().apply {
+                                clear()
+                                set(year, month, dayNum)
+                            }.timeInMillis
+                            val isSel = ms == selected
+                            val isToday = DateFmt.day(ms) == todayKey
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isSel) BluePrimary else Color.Transparent)
+                                    .clickable { onSelect(ms) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    dayNum.toString(),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = if (isSel || isToday) FontWeight.Bold else FontWeight.Normal,
+                                    color = when {
+                                        isSel -> Color.White
+                                        isToday -> BluePrimary
+                                        else -> MaterialTheme.colorScheme.onBackground
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MonthPickGrid(initYear: Int, anchorMonth: Int, onPick: (Int, Int) -> Unit) {
+    var year by remember(initYear) { mutableIntStateOf(initYear) }
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            NavArrow("‹") { year -= 1 }
+            Text(
+                "${year}年",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.weight(1f)
+            )
+            NavArrow("›") { year += 1 }
+        }
+        Spacer(Modifier.height(8.dp))
+        repeat(4) { r ->
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                repeat(3) { c ->
+                    val m = r * 3 + c
+                    val sel = year == initYear && m == anchorMonth
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(44.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (sel) BluePrimary else BlueLight)
+                            .clickable { onPick(year, m) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            "${m + 1}月",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (sel) Color.White else BluePrimary,
+                            fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+    }
+}
+
+@Composable
+private fun YearPickGrid(initYear: Int, anchorYear: Int, onPick: (Int) -> Unit) {
+    var base by remember(initYear) { mutableIntStateOf(initYear - initYear % 10) }
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            NavArrow("‹") { base -= 10 }
+            Text(
+                "${base} - ${base + 9}",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.weight(1f)
+            )
+            NavArrow("›") { base += 10 }
+        }
+        Spacer(Modifier.height(8.dp))
+        repeat(3) { r ->
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                repeat(4) { c ->
+                    val y = base + r * 4 + c
+                    val sel = y == anchorYear
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(44.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (sel) BluePrimary else BlueLight)
+                            .clickable { onPick(y) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            "$y",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (sel) Color.White else BluePrimary,
+                            fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+    }
+}

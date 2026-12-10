@@ -19,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material3.Icon
@@ -57,7 +58,7 @@ import java.util.Calendar
 import java.util.Locale
 import kotlin.math.min
 
-private enum class PeriodMode(val label: String) {
+internal enum class PeriodMode(val label: String) {
     WEEK("周"), MONTH("月"), YEAR("年"), CUSTOM("自定义")
 }
 
@@ -79,6 +80,7 @@ fun ReportScreen(viewModel: AccountViewModel) {
     var customStart by remember { mutableStateOf<Long?>(null) }
     var customEnd by remember { mutableStateOf<Long?>(null) }
     var showRangePicker by remember { mutableStateOf(false) }
+    var showPeriodPicker by remember { mutableStateOf(false) }
 
     val span = remember(mode, anchor, customStart, customEnd) {
         spanOf(mode, anchor, customStart, customEnd)
@@ -161,13 +163,32 @@ fun ReportScreen(viewModel: AccountViewModel) {
             IconButton(onClick = { anchor = shiftAnchor(mode, anchor, -1) }, modifier = Modifier.size(34.dp)) {
                 Icon(Icons.Default.ChevronLeft, contentDescription = "上一期", tint = TextSecondary)
             }
-            Text(
-                span.title,
-                modifier = Modifier.weight(1f),
-                textAlign = TextAlign.Center,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Medium
-            )
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable {
+                        if (mode != PeriodMode.CUSTOM) showPeriodPicker = true
+                    }
+                    .padding(vertical = 4.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    span.title,
+                    textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Medium
+                )
+                if (mode != PeriodMode.CUSTOM) {
+                    Icon(
+                        Icons.Default.ArrowDropDown,
+                        contentDescription = "选择周期",
+                        tint = TextSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
             IconButton(
                 onClick = { anchor = shiftAnchor(mode, anchor, 1) },
                 enabled = !isFuturePeriod(mode, anchor),
@@ -305,6 +326,18 @@ fun ReportScreen(viewModel: AccountViewModel) {
         }
 
         Spacer(Modifier.height(24.dp))
+    }
+
+    if (showPeriodPicker && mode != PeriodMode.CUSTOM) {
+        PeriodPickDialog(
+            mode = mode,
+            anchor = anchor,
+            onDismiss = { showPeriodPicker = false },
+            onPick = { ms ->
+                anchor = ms
+                showPeriodPicker = false
+            }
+        )
     }
 
     if (showRangePicker) {
