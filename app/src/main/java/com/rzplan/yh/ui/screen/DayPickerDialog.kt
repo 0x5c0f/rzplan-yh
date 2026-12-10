@@ -461,7 +461,7 @@ private fun RangeCalendarGrid(
             Row(modifier = Modifier.fillMaxWidth()) {
                 repeat(7) { c ->
                     val dayNum = r * 7 + c - offset + 1
-                    Box(modifier = Modifier.weight(1f).height(46.dp), contentAlignment = Alignment.Center) {
+                    Box(modifier = Modifier.weight(1f).height(38.dp), contentAlignment = Alignment.Center) {
                         if (dayNum in 1..daysInMonth) {
                             val millis = Calendar.getInstance().apply {
                                 clear()

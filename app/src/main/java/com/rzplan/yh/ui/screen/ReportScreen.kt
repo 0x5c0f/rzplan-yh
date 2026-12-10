@@ -168,7 +168,7 @@ fun ReportScreen(viewModel: AccountViewModel) {
                     .weight(1f)
                     .clip(RoundedCornerShape(10.dp))
                     .clickable {
-                        if (mode != PeriodMode.CUSTOM) showPeriodPicker = true
+                        if (mode == PeriodMode.CUSTOM) showRangePicker = true else showPeriodPicker = true
                     }
                     .padding(vertical = 4.dp),
                 horizontalArrangement = Arrangement.Center,
@@ -180,14 +180,12 @@ fun ReportScreen(viewModel: AccountViewModel) {
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Medium
                 )
-                if (mode != PeriodMode.CUSTOM) {
-                    Icon(
-                        Icons.Default.ArrowDropDown,
-                        contentDescription = "选择周期",
-                        tint = TextSecondary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
+                Icon(
+                    Icons.Default.ArrowDropDown,
+                    contentDescription = "选择周期",
+                    tint = TextSecondary,
+                    modifier = Modifier.size(18.dp)
+                )
             }
             IconButton(
                 onClick = { anchor = shiftAnchor(mode, anchor, 1) },
