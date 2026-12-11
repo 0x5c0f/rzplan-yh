@@ -696,8 +696,11 @@ private fun AxisLabel(text: String) {
 private fun showLabel(index: Int, size: Int, mode: PeriodMode): Boolean = when {
     size <= 8 -> true
     mode == PeriodMode.YEAR -> true
-    mode == PeriodMode.MONTH -> index == 0 || (index + 1) % 5 == 0 || index == size - 1
-    else -> index == 0 || (index + 1) % (size / 6).coerceAtLeast(1) == 0 || index == size - 1
+    else -> {
+        // 等距取 6~7 个刻度：起点一定标，步长向上取整，避免末尾两个日期挤在一起
+        val step = ((size + 5) / 6).coerceAtLeast(1)
+        index % step == 0 || index == size - 1
+    }
 }
 
 /** 金额缩写，让纵轴刻度放得下 */
