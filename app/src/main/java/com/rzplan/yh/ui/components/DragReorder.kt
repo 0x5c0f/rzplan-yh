@@ -1,5 +1,7 @@
 package com.rzplan.yh.ui.components
 
+import androidx.compose.animation.core.animateIntOffsetAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,8 +11,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -27,7 +29,7 @@ import kotlin.math.roundToInt
  * 通用的「按住手柄拖动排序」列容器。
  *
  * 只负责手势与位移，不管内容长什么样：调用方在 content 里把 [handle] 贴到拖动手柄上即可。
- * 松手时换算成目标下标回调 [onMove]，由上层落库；拖动过程不重排列表，避免手势被打断。
+ * 拖动中被拖元素跟手移动，其余元素实时让位（180ms 缓动）；松手才回调 [onMove]，由上层落库。
  */
 @Composable
 fun DragReorderColumn(
@@ -41,16 +43,35 @@ fun DragReorderColumn(
     val spacingPx = if (spacing == Dp.Unspecified) 0f else with(density) { spacing.toPx() }
     val heights = remember(itemCount) { mutableStateMapOf<Int, Int>() }
 
-    var draggingIndex by remember { mutableStateOf(-1) }
+    var draggingIndex by remember { mutableIntStateOf(-1) }
     var dragOffset by remember { mutableFloatStateOf(0f) }
+    // 拖动过程中实时的目标位置：让位动画与松手落位都以它为准
+    var targetIndex by remember { mutableIntStateOf(-1) }
+
+    val dragHeight = if (draggingIndex >= 0) (heights[draggingIndex] ?: 0).toFloat() else 0f
+    val slot = dragHeight + spacingPx
 
     Column(modifier = modifier) {
         for (index in 0 until itemCount) {
             val isDragging = draggingIndex == index
+
+            // 其余元素：被拖元素跨过谁，谁就往相反方向让出一个槽位
+            val shift = when {
+                isDragging || draggingIndex < 0 || targetIndex < 0 -> 0f
+                targetIndex > draggingIndex && index in (draggingIndex + 1)..targetIndex -> -slot
+                targetIndex < draggingIndex && index in targetIndex until draggingIndex -> slot
+                else -> 0f
+            }
+            val shiftOffset by animateIntOffsetAsState(
+                targetValue = IntOffset(0, shift.roundToInt()),
+                animationSpec = tween(180),
+                label = "shift-$index"
+            )
+
             Box(
                 modifier = Modifier
-                    .zIndex(if (isDragging) 1f else 0f)
-                    .offset { IntOffset(0, if (isDragging) dragOffset.roundToInt() else 0) }
+                    .zIndex(if (isDragging) 2f else 0f)
+                    .offset { if (isDragging) IntOffset(0, dragOffset.roundToInt()) else shiftOffset }
                     .onGloballyPositioned { heights[index] = it.size.height }
             ) {
                 content(
@@ -59,20 +80,25 @@ fun DragReorderColumn(
                         detectDragGesturesAfterLongPress(
                             onDragStart = {
                                 draggingIndex = index
+                                targetIndex = index
                                 dragOffset = 0f
                             },
                             onDrag = { change, amount ->
                                 change.consume()
                                 dragOffset += amount.y
+                                targetIndex = nearestIndex(index, dragOffset, heights, spacingPx, itemCount)
                             },
                             onDragEnd = {
-                                val target = targetIndex(index, dragOffset, heights, spacingPx, itemCount)
+                                val from = draggingIndex
+                                val to = targetIndex
                                 draggingIndex = -1
+                                targetIndex = -1
                                 dragOffset = 0f
-                                if (target != index) onMove(index, target)
+                                if (from >= 0 && to >= 0 && to != from) onMove(from, to)
                             },
                             onDragCancel = {
                                 draggingIndex = -1
+                                targetIndex = -1
                                 dragOffset = 0f
                             }
                         )
@@ -84,8 +110,8 @@ fun DragReorderColumn(
     }
 }
 
-/** 以「被拖元素中心最近」判目标位置，跨过一半高度才算换位 */
-private fun targetIndex(
+/** 以「被拖元素中心最近」判目标位置，跨过一半高度就换位 */
+private fun nearestIndex(
     start: Int,
     offsetY: Float,
     heights: Map<Int, Int>,

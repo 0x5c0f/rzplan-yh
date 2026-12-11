@@ -53,7 +53,6 @@ import com.rzplan.yh.ui.screen.AddEntryScreen
 import com.rzplan.yh.ui.screen.LocationScreen
 import com.rzplan.yh.ui.screen.ReportScreen
 import com.rzplan.yh.ui.screen.WeatherSettingsScreen
-import com.rzplan.yh.ui.WorkspaceViewModel
 import com.rzplan.yh.ui.screen.global.BackupFilesScreen
 import com.rzplan.yh.ui.screen.global.BackupScreen
 import com.rzplan.yh.ui.screen.global.GlobalSettingsScreen
@@ -113,13 +112,8 @@ private fun AppRoot(viewModel: WeatherViewModel) {
     ) {
         composable(ROUTE_WORKSPACE) {
             val modules by settingsViewModel.orderedModules.collectAsState()
-            val workspaceViewModel: WorkspaceViewModel = viewModel()
-            val weatherBrief by workspaceViewModel.weather.collectAsState()
-            val moneyBrief by workspaceViewModel.money.collectAsState()
             WorkspaceScreen(
                 modules = modules,
-                weather = weatherBrief,
-                money = moneyBrief,
                 onOpenModule = { id ->
                     when (id) {
                         "weather" -> navController.navigate(ROUTE_WEATHER_MODULE)
@@ -127,7 +121,6 @@ private fun AppRoot(viewModel: WeatherViewModel) {
                     }
                 },
                 onOpenSettings = { navController.navigate(ROUTE_GLOBAL_SETTINGS) },
-                onRefresh = { workspaceViewModel.refreshWeather() },
                 onLayoutChanged = { order, hidden -> settingsViewModel.saveLayout(order, hidden) }
             )
         }

@@ -44,7 +44,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rzplan.yh.ui.AppModule
 import com.rzplan.yh.ui.ModuleRegistry
-import com.rzplan.yh.ui.WorkspaceViewModel
 import com.rzplan.yh.ui.components.DragReorderColumn
 import com.rzplan.yh.ui.components.Hb
 import com.rzplan.yh.ui.components.HbButton
@@ -61,11 +60,8 @@ import java.util.Calendar
 @Composable
 fun WorkspaceScreen(
     modules: List<AppModule>,
-    weather: WorkspaceViewModel.WeatherBrief?,
-    money: WorkspaceViewModel.MoneyBrief,
     onOpenModule: (String) -> Unit,
     onOpenSettings: () -> Unit,
-    onRefresh: () -> Unit,
     onLayoutChanged: (order: List<String>, hidden: Set<String>) -> Unit
 ) {
     var editing by remember { mutableStateOf(false) }
@@ -75,7 +71,6 @@ fun WorkspaceScreen(
     LaunchedEffect(modules, editing) {
         if (!editing) local = modules
     }
-    LaunchedEffect(Unit) { onRefresh() }
 
     fun persist(list: List<AppModule>) {
         val visibleIds = list.map { it.id }
@@ -111,8 +106,6 @@ fun WorkspaceScreen(
                     ModuleCard(
                         module = module,
                         editing = editing,
-                        weather = weather,
-                        money = money,
                         handleModifier = handle,
                         onOpen = { if (!editing) onOpenModule(module.id) },
                         onLongPress = { editing = true },
@@ -223,8 +216,6 @@ private fun todayLabel(): String {
 private fun ModuleCard(
     module: AppModule,
     editing: Boolean,
-    weather: WorkspaceViewModel.WeatherBrief?,
-    money: WorkspaceViewModel.MoneyBrief,
     handleModifier: Modifier,
     onOpen: () -> Unit,
     onLongPress: () -> Unit,
@@ -234,39 +225,45 @@ private fun ModuleCard(
     Box(
         modifier = Modifier
             .fillMaxWidth()
+            .height(if (editing) 112.dp else 94.dp)
             .shadow(if (editing) 8.dp else 3.dp, shape, spotColor = Color(0x1A13285A), ambientColor = Color(0x0D13285A))
             .clip(shape)
             .background(Color.White)
             .then(if (editing) Modifier.border(1.5.dp, Hb.Ring, shape) else Modifier)
             .combinedClickable(onClick = onOpen, onLongClick = onLongPress)
     ) {
-        Column(modifier = Modifier.padding(18.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 18.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .background(Hb.BlueLight, RoundedCornerShape(16.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(module.icon, contentDescription = null, tint = Hb.Blue, modifier = Modifier.size(28.dp))
+            }
+            Spacer(Modifier.width(16.dp))
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     module.name,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Hb.Sub,
-                    letterSpacing = 0.4.sp
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Hb.Text
                 )
-                Spacer(Modifier.weight(1f))
-                if (!editing) {
-                    Text(
-                        if (module.id == "account") "进入 ›" else "详情 ›",
-                        fontSize = 11.sp,
-                        color = Color(0xFFB9C2D4)
-                    )
-                }
+                Text(
+                    module.subtitle,
+                    fontSize = 12.sp,
+                    color = Hb.Sub,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 3.dp)
+                )
             }
-            when (module.id) {
-                "weather" -> WeatherBody(weather)
-                "account" -> AccountBody(money)
-                else -> {
-                    Spacer(Modifier.height(10.dp))
-                    Text(module.subtitle, fontSize = 12.sp, color = Hb.Sub)
-                }
+            if (!editing) {
+                com.rzplan.yh.ui.components.ChevronMark()
             }
-            if (editing) Spacer(Modifier.height(18.dp))
         }
 
         if (editing) {
@@ -294,124 +291,6 @@ private fun ModuleCard(
                 Text("≡ 拖动", fontSize = 12.sp, color = Hb.Grip, letterSpacing = 2.sp, lineHeight = 12.sp)
             }
         }
-    }
-}
-
-@Composable
-private fun WeatherBody(weather: WorkspaceViewModel.WeatherBrief?) {
-    Row(modifier = Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.Top) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                weather?.place ?: "还没有添加地点",
-                fontSize = 12.5.sp,
-                color = Hb.Sub
-            )
-            Row(verticalAlignment = Alignment.Top) {
-                Text(
-                    if (weather != null) weather.tempC.toString() else "--",
-                    fontSize = 46.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = (-2).sp,
-                    lineHeight = 46.sp,
-                    color = Hb.Text,
-                    modifier = Modifier.padding(top = 6.dp)
-                )
-                Text(
-                    "°",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Hb.Sub,
-                    modifier = Modifier.padding(top = 6.dp, start = 2.dp)
-                )
-            }
-            Text(
-                weather?.condition ?: "点进来添加地点、选数据源",
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = Hb.Text,
-                modifier = Modifier.padding(top = 4.dp)
-            )
-        }
-        Column(horizontalAlignment = Alignment.End) {
-            Text(
-                weatherEmoji(weather?.condition),
-                fontSize = 30.sp,
-                lineHeight = 34.sp
-            )
-            Text(
-                buildString {
-                    if (weather?.humidity != null) append("湿度 ${weather.humidity}%")
-                    if (weather?.wind != null) {
-                        if (isNotEmpty()) append("\n")
-                        append(weather.wind)
-                    }
-                    if (isEmpty()) append("点进来看\n多日预报")
-                },
-                fontSize = 11.5.sp,
-                color = Hb.Sub,
-                lineHeight = 18.sp,
-                textAlign = TextAlign.End,
-                modifier = Modifier.padding(top = 6.dp)
-            )
-        }
-    }
-}
-
-@Composable
-private fun AccountBody(money: WorkspaceViewModel.MoneyBrief) {
-    Row(modifier = Modifier.fillMaxWidth().padding(top = 14.dp)) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text("本月支出", fontSize = 11.5.sp, color = Hb.Sub)
-            Text(
-                moneyText(money.expenseFen),
-                fontSize = 21.sp,
-                fontWeight = FontWeight.ExtraBold,
-                letterSpacing = (-0.5).sp,
-                color = Hb.Text,
-                modifier = Modifier.padding(top = 4.dp)
-            )
-        }
-        Column(modifier = Modifier.weight(1f)) {
-            Text("本月收入", fontSize = 11.5.sp, color = Hb.Sub)
-            Text(
-                moneyText(money.incomeFen),
-                fontSize = 21.sp,
-                fontWeight = FontWeight.ExtraBold,
-                letterSpacing = (-0.5).sp,
-                color = Hb.Green,
-                modifier = Modifier.padding(top = 4.dp)
-            )
-        }
-    }
-    Text(
-        "结余 ${moneyText(money.incomeFen - money.expenseFen)} · 本月 ${money.count} 笔",
-        fontSize = 11.5.sp,
-        color = Hb.Sub,
-        modifier = Modifier.padding(top = 12.dp)
-    )
-}
-
-internal fun moneyText(fen: Long): String {
-    val sign = if (fen < 0) "-" else ""
-    val abs = kotlin.math.abs(fen)
-    val whole = abs / 100
-    val cents = abs % 100
-    val grouped = whole.toString().reversed().chunked(3).joinToString(",").reversed()
-    return "$sign¥$grouped.${cents.toString().padStart(2, '0')}"
-}
-
-private fun weatherEmoji(condition: String?): String {
-    val c = condition ?: return "⛅"
-    return when {
-        c.contains("雷") -> "⛈"
-        c.contains("雨") && c.contains("雪") -> "🌨"
-        c.contains("雨") -> "🌧"
-        c.contains("雪") -> "🌨"
-        c.contains("雾") || c.contains("霾") -> "🌫"
-        c.contains("阴") -> "☁️"
-        c.contains("多云") -> "⛅"
-        c.contains("晴") -> "☀️"
-        else -> "⛅"
     }
 }
 
