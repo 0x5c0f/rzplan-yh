@@ -1,6 +1,9 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
+
 package com.rzplan.yh.ui.screen
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,33 +13,19 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -46,42 +35,47 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.rzplan.yh.ui.AppModule
 import com.rzplan.yh.ui.ModuleRegistry
+import com.rzplan.yh.ui.WorkspaceViewModel
 import com.rzplan.yh.ui.components.DragReorderColumn
-import com.rzplan.yh.ui.theme.BlueLight
-import com.rzplan.yh.ui.theme.BluePrimary
-import com.rzplan.yh.ui.theme.TextSecondary
+import com.rzplan.yh.ui.components.Hb
+import com.rzplan.yh.ui.components.HbButton
+import com.rzplan.yh.ui.components.HbButtonStyle
+import com.rzplan.yh.ui.components.HbRow
+import java.util.Calendar
 
 /**
  * 「一盒」工作台首页。
  *
- * 两种编辑方式共用同一份布局数据：
- *  - 首页长按任意卡片 → 卡片级内联编辑（右上角 ×、底部添加/完成、按住手柄排序）
- *  - 设置 → 首页布局 → 独立的开关列表页
- * 本页只负责展示与编辑手势，持久化交给上层回调。
+ * 版式与已验收原型一致：品牌头 + 日期 + 圆形齿轮；卡片里直接放模块的真实数据
+ * （天气温度、本月收支），点卡片进模块，长按进编辑态。
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WorkspaceScreen(
     modules: List<AppModule>,
+    weather: WorkspaceViewModel.WeatherBrief?,
+    money: WorkspaceViewModel.MoneyBrief,
     onOpenModule: (String) -> Unit,
     onOpenSettings: () -> Unit,
-    onLayoutChanged: (order: List<String>, hidden: Set<String>) -> Unit,
-    versionName: String = com.rzplan.yh.BuildConfig.VERSION_NAME
+    onRefresh: () -> Unit,
+    onLayoutChanged: (order: List<String>, hidden: Set<String>) -> Unit
 ) {
     var editing by remember { mutableStateOf(false) }
     var sheetOpen by remember { mutableStateOf(false) }
     var local by remember { mutableStateOf(modules) }
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    // 非编辑态跟着数据走；编辑态以本地顺序为准，避免落库回流打断拖动手势
     LaunchedEffect(modules, editing) {
         if (!editing) local = modules
     }
+    LaunchedEffect(Unit) { onRefresh() }
 
     fun persist(list: List<AppModule>) {
         val visibleIds = list.map { it.id }
@@ -89,45 +83,18 @@ fun WorkspaceScreen(
         onLayoutChanged(visibleIds, hidden)
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(modifier = Modifier.fillMaxSize().background(Hb.Bg)) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .statusBarsPadding().navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = if (editing) 92.dp else 20.dp)
+                .padding(bottom = if (editing) 76.dp else 18.dp)
         ) {
-            // 品牌头 + 入口
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(52.dp)
-                        .background(BluePrimary, RoundedCornerShape(14.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("一", color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                }
-                Spacer(Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("一盒", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                    Text("归零计划 · 工具箱", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
-                }
-                if (!editing) {
-                    IconButton(onClick = onOpenSettings) {
-                        Icon(Icons.Default.Settings, contentDescription = "设置", tint = TextSecondary)
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(24.dp))
-            Text(
-                if (editing) "拖动右侧手柄可调整顺序" else "功能模块",
-                style = MaterialTheme.typography.titleMedium,
-                color = if (editing) TextSecondary else MaterialTheme.colorScheme.onSurface
-            )
-            Spacer(Modifier.height(10.dp))
+            WorkspaceHeader(editing = editing, onOpenSettings = onOpenSettings)
 
             if (local.isEmpty()) {
-                EmptyModuleCard(onAdd = { sheetOpen = true })
+                EmptyModuleCard(editing = editing, onAdd = { sheetOpen = true })
             } else {
                 DragReorderColumn(
                     itemCount = local.size,
@@ -137,12 +104,15 @@ fun WorkspaceScreen(
                         local = list
                         persist(list)
                     },
-                    spacing = 12.dp
+                    spacing = 14.dp,
+                    modifier = Modifier.padding(horizontal = 16.dp)
                 ) { index, handle ->
                     val module = local[index]
                     ModuleCard(
                         module = module,
                         editing = editing,
+                        weather = weather,
+                        money = money,
                         handleModifier = handle,
                         onOpen = { if (!editing) onOpenModule(module.id) },
                         onLongPress = { editing = true },
@@ -155,186 +125,402 @@ fun WorkspaceScreen(
                 }
             }
 
-            if (!editing) {
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    "长按任意卡片可调整首页模块",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary,
-                    modifier = Modifier.padding(start = 4.dp)
-                )
-            }
-
-            Spacer(Modifier.height(24.dp))
             Text(
-                "归零计划（rzplan）· 一盒 · v$versionName",
-                style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary,
-                modifier = Modifier.fillMaxWidth(),
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                if (editing) "被移除的模块不会删数据，只是在首页不显示，随时能加回来。"
+                else "长按任意卡片，可以调整首页显示哪些模块。",
+                fontSize = 11.5.sp,
+                color = Hb.Sub,
+                lineHeight = 19.sp,
+                modifier = Modifier.padding(start = 26.dp, end = 26.dp, top = 10.dp)
             )
         }
 
-        // 编辑态底部操作条
+        // 编辑态底部操作条：向上渐隐，不留硬边
         if (editing) {
-            Surface(
-                modifier = Modifier.fillMaxWidth().align(Alignment.BottomCenter),
-                color = MaterialTheme.colorScheme.background,
-                tonalElevation = 0.dp
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Hb.Bg.copy(alpha = 0f), Hb.Bg.copy(alpha = 0.94f), Hb.Bg)
+                        )
+                    )
+                    .padding(start = 16.dp, end = 16.dp, top = 22.dp, bottom = 18.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = { sheetOpen = true },
-                        modifier = Modifier.weight(1f).height(48.dp),
-                        shape = RoundedCornerShape(16.dp)
-                    ) {
-                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp), tint = BluePrimary)
-                        Spacer(Modifier.width(6.dp))
-                        Text("添加模块", color = BluePrimary)
-                    }
-                    Button(
-                        onClick = { editing = false },
-                        modifier = Modifier.weight(1f).height(48.dp),
-                        shape = RoundedCornerShape(16.dp)
-                    ) { Text("完成") }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    HbButton(
+                        text = "添加模块",
+                        style = HbButtonStyle.Ghost,
+                        height = 46.dp,
+                        modifier = Modifier.weight(1f),
+                        onClick = { sheetOpen = true }
+                    )
+                    HbButton(
+                        text = "完成",
+                        style = HbButtonStyle.Primary,
+                        height = 46.dp,
+                        modifier = Modifier.weight(1f),
+                        onClick = { editing = false }
+                    )
                 }
             }
         }
     }
 
     if (sheetOpen) {
-        ModalBottomSheet(
-            onDismissRequest = { sheetOpen = false },
-            sheetState = sheetState
-        ) {
-            Column(modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 28.dp)) {
-                Text("添加模块", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    "首页现在显示 ${local.size} 个模块",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary
-                )
-                Spacer(Modifier.height(14.dp))
-                ModuleRegistry.all.forEach { m ->
-                    val inHome = local.any { it.id == m.id }
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier.size(38.dp).background(BlueLight, RoundedCornerShape(12.dp)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(m.icon, contentDescription = null, tint = BluePrimary, modifier = Modifier.size(20.dp))
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(m.name, style = MaterialTheme.typography.titleMedium)
-                            Text(m.subtitle, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
-                        }
-                        when {
-                            !m.available -> Text("规划中", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
-                            inHome -> Text("已添加", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
-                            else -> TextButton(onClick = {
-                                val list = local + m
-                                local = list
-                                persist(list)
-                            }) { Text("添加", color = BluePrimary) }
-                        }
-                    }
-                    HorizontalDivider(color = BlueLight)
+        ModuleSheet(
+            modules = local,
+            onDismiss = { sheetOpen = false },
+            onAdd = { m ->
+                if (local.none { it.id == m.id }) {
+                    val list = local + m
+                    local = list
+                    persist(list)
                 }
+            }
+        )
+    }
+}
+
+@Composable
+private fun WorkspaceHeader(editing: Boolean, onOpenSettings: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 14.dp),
+        verticalAlignment = Alignment.Bottom
+    ) {
+        Text("一盒", fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = Hb.Text)
+        Spacer(Modifier.weight(1f))
+        if (editing) {
+            Text("拖动可调整顺序", fontSize = 12.sp, color = Hb.Sub, modifier = Modifier.padding(bottom = 4.dp))
+        } else {
+            Text(todayLabel(), fontSize = 12.sp, color = Hb.Sub, modifier = Modifier.padding(bottom = 4.dp))
+            Spacer(Modifier.width(10.dp))
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .shadow(8.dp, RoundedCornerShape(13.dp), spotColor = Color(0x3313285A), ambientColor = Color(0x1A13285A))
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(Color.White)
+                    .combinedClickable(onClick = onOpenSettings, onLongClick = {}),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Default.Settings, contentDescription = "设置", tint = Hb.Blue, modifier = Modifier.size(18.dp))
             }
         }
     }
 }
 
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+private fun todayLabel(): String {
+    val cal = Calendar.getInstance()
+    val week = arrayOf("周日", "周一", "周二", "周三", "周四", "周五", "周六")
+    return "${cal.get(Calendar.MONTH) + 1}月${cal.get(Calendar.DAY_OF_MONTH)}日 ${week[cal.get(Calendar.DAY_OF_WEEK) - 1]}"
+}
+
 @Composable
 private fun ModuleCard(
     module: AppModule,
     editing: Boolean,
+    weather: WorkspaceViewModel.WeatherBrief?,
+    money: WorkspaceViewModel.MoneyBrief,
     handleModifier: Modifier,
     onOpen: () -> Unit,
     onLongPress: () -> Unit,
     onRemove: () -> Unit
 ) {
-    Card(
+    val shape = RoundedCornerShape(22.dp)
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .combinedClickable(onClick = onOpen, onLongClick = onLongPress),
-        colors = CardDefaults.cardColors(
-            containerColor = if (editing) BlueLight.copy(alpha = 0.55f) else MaterialTheme.colorScheme.surface
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = if (editing) 0.dp else 2.dp)
+            .shadow(if (editing) 8.dp else 3.dp, shape, spotColor = Color(0x1A13285A), ambientColor = Color(0x0D13285A))
+            .clip(shape)
+            .background(Color.White)
+            .then(if (editing) Modifier.border(1.5.dp, Hb.Ring, shape) else Modifier)
+            .combinedClickable(onClick = onOpen, onLongClick = onLongPress)
     ) {
-        Box {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(20.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier.size(56.dp).background(BlueLight, RoundedCornerShape(16.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(module.icon, contentDescription = null, tint = BluePrimary, modifier = Modifier.size(32.dp))
-                }
-                Spacer(Modifier.width(16.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(module.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Medium)
-                    Spacer(Modifier.height(2.dp))
-                    Text(module.subtitle, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
-                }
+        Column(modifier = Modifier.padding(18.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    module.name,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Hb.Sub,
+                    letterSpacing = 0.4.sp
+                )
+                Spacer(Modifier.weight(1f))
                 if (!editing) {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "进入${module.name}", tint = TextSecondary)
-                } else {
-                    Icon(
-                        Icons.Default.DragHandle,
-                        contentDescription = "拖动排序",
-                        tint = TextSecondary.copy(alpha = 0.7f),
-                        modifier = handleModifier.padding(6.dp)
+                    Text(
+                        if (module.id == "account") "进入 ›" else "详情 ›",
+                        fontSize = 11.sp,
+                        color = Color(0xFFB9C2D4)
                     )
                 }
             }
-            if (editing) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(8.dp)
-                        .size(26.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFF1F2329))
-                        .combinedClickable(onClick = onRemove, onLongClick = {}),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Default.Close, contentDescription = "从首页移除", tint = Color.White, modifier = Modifier.size(16.dp))
+            when (module.id) {
+                "weather" -> WeatherBody(weather)
+                "account" -> AccountBody(money)
+                else -> {
+                    Spacer(Modifier.height(10.dp))
+                    Text(module.subtitle, fontSize = 12.sp, color = Hb.Sub)
                 }
+            }
+            if (editing) Spacer(Modifier.height(18.dp))
+        }
+
+        if (editing) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 10.dp, end = 10.dp)
+                    .size(24.dp)
+                    .shadow(2.dp, CircleShape)
+                    .clip(CircleShape)
+                    .background(Hb.Text)
+                    .combinedClickable(onClick = onRemove, onLongClick = {}),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("×", fontSize = 14.sp, color = Color.White, lineHeight = 14.sp)
+            }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(26.dp)
+                    .then(handleModifier),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("≡ 拖动", fontSize = 12.sp, color = Hb.Grip, letterSpacing = 2.sp, lineHeight = 12.sp)
             }
         }
     }
 }
 
 @Composable
-private fun EmptyModuleCard(onAdd: () -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        border = androidx.compose.foundation.BorderStroke(1.5.dp, BlueLight)
+private fun WeatherBody(weather: WorkspaceViewModel.WeatherBrief?) {
+    Row(modifier = Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.Top) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                weather?.place ?: "还没有添加地点",
+                fontSize = 12.5.sp,
+                color = Hb.Sub
+            )
+            Row(verticalAlignment = Alignment.Top) {
+                Text(
+                    if (weather != null) weather.tempC.toString() else "--",
+                    fontSize = 46.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = (-2).sp,
+                    lineHeight = 46.sp,
+                    color = Hb.Text,
+                    modifier = Modifier.padding(top = 6.dp)
+                )
+                Text(
+                    "°",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Hb.Sub,
+                    modifier = Modifier.padding(top = 6.dp, start = 2.dp)
+                )
+            }
+            Text(
+                weather?.condition ?: "点进来添加地点、选数据源",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Hb.Text,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+        }
+        Column(horizontalAlignment = Alignment.End) {
+            Text(
+                weatherEmoji(weather?.condition),
+                fontSize = 30.sp,
+                lineHeight = 34.sp
+            )
+            Text(
+                buildString {
+                    if (weather?.humidity != null) append("湿度 ${weather.humidity}%")
+                    if (weather?.wind != null) {
+                        if (isNotEmpty()) append("\n")
+                        append(weather.wind)
+                    }
+                    if (isEmpty()) append("点进来看\n多日预报")
+                },
+                fontSize = 11.5.sp,
+                color = Hb.Sub,
+                lineHeight = 18.sp,
+                textAlign = TextAlign.End,
+                modifier = Modifier.padding(top = 6.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun AccountBody(money: WorkspaceViewModel.MoneyBrief) {
+    Row(modifier = Modifier.fillMaxWidth().padding(top = 14.dp)) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text("本月支出", fontSize = 11.5.sp, color = Hb.Sub)
+            Text(
+                moneyText(money.expenseFen),
+                fontSize = 21.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = (-0.5).sp,
+                color = Hb.Text,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text("本月收入", fontSize = 11.5.sp, color = Hb.Sub)
+            Text(
+                moneyText(money.incomeFen),
+                fontSize = 21.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = (-0.5).sp,
+                color = Hb.Green,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+        }
+    }
+    Text(
+        "结余 ${moneyText(money.incomeFen - money.expenseFen)} · 本月 ${money.count} 笔",
+        fontSize = 11.5.sp,
+        color = Hb.Sub,
+        modifier = Modifier.padding(top = 12.dp)
+    )
+}
+
+internal fun moneyText(fen: Long): String {
+    val sign = if (fen < 0) "-" else ""
+    val abs = kotlin.math.abs(fen)
+    val whole = abs / 100
+    val cents = abs % 100
+    val grouped = whole.toString().reversed().chunked(3).joinToString(",").reversed()
+    return "$sign¥$grouped.${cents.toString().padStart(2, '0')}"
+}
+
+private fun weatherEmoji(condition: String?): String {
+    val c = condition ?: return "⛅"
+    return when {
+        c.contains("雷") -> "⛈"
+        c.contains("雨") && c.contains("雪") -> "🌨"
+        c.contains("雨") -> "🌧"
+        c.contains("雪") -> "🌨"
+        c.contains("雾") || c.contains("霾") -> "🌫"
+        c.contains("阴") -> "☁️"
+        c.contains("多云") -> "⛅"
+        c.contains("晴") -> "☀️"
+        else -> "⛅"
+    }
+}
+
+@Composable
+private fun EmptyModuleCard(editing: Boolean, onAdd: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .border(1.5.dp, Color(0xFFD8DECE), RoundedCornerShape(22.dp))
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 26.dp),
+            modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text("首页还没有模块", style = MaterialTheme.typography.titleMedium, color = TextSecondary)
-            Spacer(Modifier.height(4.dp))
-            Text("把天气或记账加回来，数据一直都在", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
-            Spacer(Modifier.height(12.dp))
-            TextButton(onClick = onAdd) { Text("添加模块", color = BluePrimary) }
+            Text("首页还没有模块", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Hb.Sub)
+            Text(
+                if (editing) "点下方「添加模块」把天气或记账放回来" else "把天气或记账放回来，数据一直都在",
+                fontSize = 11.5.sp,
+                color = Color(0xFFAEB7C6),
+                modifier = Modifier.padding(top = 4.dp, bottom = if (editing) 0.dp else 12.dp)
+            )
+            if (!editing) {
+                Text(
+                    "添加模块",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Hb.Blue,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .combinedClickable(onClick = onAdd, onLongClick = {})
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                )
+            }
+        }
+    }
+}
+
+/** 添加模块：底部弹层，行结构与设置页一致，右侧直接显示「添加 / 已添加 / 规划中」 */
+@Composable
+private fun ModuleSheet(
+    modules: List<AppModule>,
+    onDismiss: () -> Unit,
+    onAdd: (AppModule) -> Unit
+) {
+    androidx.compose.material3.ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = Color.White,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        dragHandle = {
+            Box(
+                modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 6.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(width = 36.dp, height = 4.dp)
+                        .clip(RoundedCornerShape(99.dp))
+                        .background(Color(0xFFE3E8F2))
+                )
+            }
+        }
+    ) {
+        Column(modifier = Modifier.padding(bottom = 22.dp)) {
+            Text(
+                "添加模块",
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
+                color = Hb.Text,
+                modifier = Modifier.fillMaxWidth(),
+                textAlign = TextAlign.Center
+            )
+            Text(
+                "首页显示 ${modules.size} 个模块",
+                fontSize = 11.5.sp,
+                color = Hb.Sub,
+                modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 10.dp),
+                textAlign = TextAlign.Center
+            )
+            Column(modifier = Modifier.padding(horizontal = 14.dp)) {
+                ModuleRegistry.all.forEachIndexed { index, m ->
+                    val inHome = modules.any { it.id == m.id }
+                    HbRow(
+                        title = m.name,
+                        subtitle = m.subtitle,
+                        icon = { Icon(m.icon, contentDescription = null, tint = Hb.Blue, modifier = Modifier.size(19.dp)) },
+                        value = when {
+                            !m.available -> "规划中"
+                            inHome -> "已添加"
+                            else -> "添加"
+                        },
+                        valueColor = when {
+                            !m.available -> Hb.Faint
+                            inHome -> Hb.Green
+                            else -> Hb.Blue
+                        },
+                        valueBold = !inHome && m.available,
+                        divider = index != 0,
+                        onClick = if (m.available && !inHome) ({ onAdd(m) }) else null
+                    )
+                }
+            }
+            HbButton(
+                text = "关闭",
+                style = HbButtonStyle.Ghost,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp).fillMaxWidth(),
+                onClick = onDismiss
+            )
         }
     }
 }

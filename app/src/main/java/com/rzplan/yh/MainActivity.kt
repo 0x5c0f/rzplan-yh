@@ -53,6 +53,8 @@ import com.rzplan.yh.ui.screen.AddEntryScreen
 import com.rzplan.yh.ui.screen.LocationScreen
 import com.rzplan.yh.ui.screen.ReportScreen
 import com.rzplan.yh.ui.screen.WeatherSettingsScreen
+import com.rzplan.yh.ui.WorkspaceViewModel
+import com.rzplan.yh.ui.screen.global.BackupFilesScreen
 import com.rzplan.yh.ui.screen.global.BackupScreen
 import com.rzplan.yh.ui.screen.global.GlobalSettingsScreen
 import com.rzplan.yh.ui.screen.global.HomeLayoutScreen
@@ -90,6 +92,7 @@ private const val ROUTE_ACCOUNT_MODULE = "account_module"
 private const val ROUTE_GLOBAL_SETTINGS = "global_settings"
 private const val ROUTE_HOME_LAYOUT = "home_layout"
 private const val ROUTE_BACKUP = "backup"
+private const val ROUTE_BACKUP_FILES = "backup_files"
 
 private sealed class Tab(val route: String, val label: String, val icon: ImageVector) {
     data object Weather : Tab("weather", "天气", Icons.Default.Cloud)
@@ -110,8 +113,13 @@ private fun AppRoot(viewModel: WeatherViewModel) {
     ) {
         composable(ROUTE_WORKSPACE) {
             val modules by settingsViewModel.orderedModules.collectAsState()
+            val workspaceViewModel: WorkspaceViewModel = viewModel()
+            val weatherBrief by workspaceViewModel.weather.collectAsState()
+            val moneyBrief by workspaceViewModel.money.collectAsState()
             WorkspaceScreen(
                 modules = modules,
+                weather = weatherBrief,
+                money = moneyBrief,
                 onOpenModule = { id ->
                     when (id) {
                         "weather" -> navController.navigate(ROUTE_WEATHER_MODULE)
@@ -119,6 +127,7 @@ private fun AppRoot(viewModel: WeatherViewModel) {
                     }
                 },
                 onOpenSettings = { navController.navigate(ROUTE_GLOBAL_SETTINGS) },
+                onRefresh = { workspaceViewModel.refreshWeather() },
                 onLayoutChanged = { order, hidden -> settingsViewModel.saveLayout(order, hidden) }
             )
         }
@@ -134,7 +143,7 @@ private fun AppRoot(viewModel: WeatherViewModel) {
             GlobalSettingsScreen(
                 moduleCount = modules.size,
                 backupConfigured = backup.configured,
-                lastBackupText = if (backup.lastAt > 0) "上次 " + formatBackupTime(backup.lastAt) else "还没有备份过",
+                lastBackupText = if (backup.lastAt > 0) formatBackupTime(backup.lastAt) else "",
                 versionName = com.rzplan.yh.BuildConfig.VERSION_NAME,
                 onBack = { navController.popBackStack() },
                 onOpenHomeLayout = { navController.navigate(ROUTE_HOME_LAYOUT) },
@@ -145,7 +154,14 @@ private fun AppRoot(viewModel: WeatherViewModel) {
             HomeLayoutScreen(viewModel = settingsViewModel, onBack = { navController.popBackStack() })
         }
         composable(ROUTE_BACKUP) {
-            BackupScreen(viewModel = settingsViewModel, onBack = { navController.popBackStack() })
+            BackupScreen(
+                viewModel = settingsViewModel,
+                onBack = { navController.popBackStack() },
+                onOpenFiles = { navController.navigate(ROUTE_BACKUP_FILES) }
+            )
+        }
+        composable(ROUTE_BACKUP_FILES) {
+            BackupFilesScreen(viewModel = settingsViewModel, onBack = { navController.popBackStack() })
         }
     }
 }

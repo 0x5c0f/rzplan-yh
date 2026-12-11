@@ -1,0 +1,192 @@
+package com.rzplan.yh.ui.screen.global
+
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.rzplan.yh.data.backup.BackupPayload
+import com.rzplan.yh.ui.GlobalSettingsViewModel
+import com.rzplan.yh.ui.components.Hb
+import com.rzplan.yh.ui.components.HbNavBar
+import com.rzplan.yh.ui.components.HbTip
+
+/**
+ * 备份文件管理：独立一页（不是弹窗），一行一份备份，
+ * 点正文区恢复、点右侧「删除」单独删，和原型一致。
+ */
+@Composable
+fun BackupFilesScreen(
+    viewModel: GlobalSettingsViewModel,
+    onBack: () -> Unit
+) {
+    val ui by viewModel.backupUi.collectAsState()
+    val context = LocalContext.current
+    var restoreTarget by remember { mutableStateOf<BackupPayload?>(null) }
+    var restoreSource by remember { mutableStateOf("") }
+
+    LaunchedEffect(ui.toast) {
+        ui.toast?.let {
+            Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
+            viewModel.clearToast()
+        }
+    }
+    LaunchedEffect(ui.error) {
+        ui.error?.let {
+            Toast.makeText(context, it, Toast.LENGTH_LONG).show()
+            viewModel.clearError()
+        }
+    }
+    LaunchedEffect(Unit) { viewModel.loadFiles() }
+
+    Column(modifier = Modifier.fillMaxSize().background(Hb.Bg).statusBarsPadding().navigationBarsPadding()) {
+        HbNavBar(title = "备份文件管理", onBack = onBack)
+
+        Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            if (ui.files.isEmpty()) {
+                HbTip(
+                    if (ui.busy) "正在读取网盘…" else "网盘里还没有备份文件。回到上一页点「立即备份」。",
+                    modifier = Modifier.fillMaxWidth().padding(top = 50.dp),
+                    align = TextAlign.Center
+                )
+            } else {
+                HbTip("点一行可以恢复这份备份，右侧可单独删除。")
+
+                androidx.compose.material3.Surface(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    shape = RoundedCornerShape(20.dp),
+                    color = Color.White,
+                    shadowElevation = 2.dp
+                ) {
+                    Column {
+                        ui.files.forEachIndexed { index, f ->
+                            if (index != 0) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 16.dp)
+                                        .height(1.dp)
+                                        .background(Hb.Line)
+                                )
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .background(Hb.BlueLight, RoundedCornerShape(11.dp)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        Icons.Default.Description,
+                                        contentDescription = null,
+                                        tint = Hb.Blue,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                Spacer(Modifier.width(11.dp))
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable {
+                                            viewModel.loadRemoteForRestore(f.name) { payload ->
+                                                restoreTarget = payload
+                                                restoreSource = f.name
+                                            }
+                                        }
+                                ) {
+                                    Text(
+                                        f.name,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Hb.Text,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        "${if (f.sortKey > 0) nameToTime(f.name) else formatTime(f.lastModified)} · ${formatSize(f.sizeBytes)}",
+                                        fontSize = 11.sp,
+                                        color = Hb.Sub,
+                                        modifier = Modifier.padding(top = 3.dp)
+                                    )
+                                }
+                                Text(
+                                    "删除",
+                                    fontSize = 11.5.sp,
+                                    color = Hb.Red,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { viewModel.deleteRemote(f.name) }
+                                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                HbTip("文件名按备份时间命名，同一秒不会重名。保留多少份由你自己删。")
+            }
+        }
+    }
+
+    restoreTarget?.let { payload ->
+        RestoreConfirmDialog(
+            payload = payload,
+            source = restoreSource,
+            onDismiss = { restoreTarget = null },
+            onConfirm = {
+                restoreTarget = null
+                viewModel.restore(payload)
+            }
+        )
+    }
+}
+
+/** yh-backup-20261211-210412.json → 12-11 21:04 */
+private fun nameToTime(name: String): String {
+    val raw = name.substringAfter("yh-backup-", "").substringBefore(".json", "")
+    if (raw.length < 13) return name
+    val mm = raw.substring(4, 6)
+    val dd = raw.substring(6, 8)
+    val hh = raw.substring(9, 11)
+    val mi = raw.substring(11, 13)
+    return "$mm-$dd $hh:$mi"
+}

@@ -117,21 +117,45 @@ class GlobalSettingsViewModel(app: Application) : AndroidViewModel(app) {
         return WebDavClient(url, user, pwd)
     }
 
-    /** 保存配置并测一次连接；成功才落库，避免把错配置写进去 */
+    /**
+     * 保存配置：只做校验与落库，「能不能连上」交给 dialog 里的「测试连接」单独做，
+     * 两者分开后用户可以先把参数存下来再慢慢排查网络。
+     * 密码留空时沿用已保存的那一份，避免每次改地址都要重输授权密码。
+     */
     fun saveDavConfig(url: String, user: String, password: String) {
-        if (url.isBlank() || user.isBlank() || password.isBlank()) {
-            _backupUi.value = _backupUi.value.copy(error = "地址、账号、授权密码都要填")
+        if (url.isBlank() || user.isBlank()) {
+            _backupUi.value = _backupUi.value.copy(error = "服务器地址和授权账号都要填")
             return
         }
         viewModelScope.launch {
-            _backupUi.value = _backupUi.value.copy(busy = true, progress = "正在测试连接…", error = null)
+            val existing = settings.davPassword.first()
+            if (password.isBlank() && existing.isBlank()) {
+                _backupUi.value = _backupUi.value.copy(error = "授权密码不能为空")
+                return@launch
+            }
+            settings.setDavConfig(url, user, password)
+            _backupUi.value = _backupUi.value.copy(toast = "已保存 WebDAV 配置")
+            loadFiles()
+        }
+    }
+
+    /** 测试连接：结果回给弹窗内联展示（成功显示耗时），不写库 */
+    fun testDav(url: String, user: String, password: String, onResult: (Boolean, String) -> Unit) {
+        if (url.isBlank() || user.isBlank()) {
+            onResult(false, "服务器地址和授权账号都要填")
+            return
+        }
+        viewModelScope.launch {
             try {
-                val cost = WebDavClient(url, user, password).test()
-                settings.setDavConfig(url, user, password)
-                _backupUi.value = _backupUi.value.copy(busy = false, progress = null, toast = "连接成功 · ${cost}ms")
-                loadFiles()
+                val pwd = if (password.isBlank()) settings.davPassword.first() else password
+                if (pwd.isBlank()) {
+                    onResult(false, "授权密码不能为空")
+                    return@launch
+                }
+                val cost = WebDavClient(url, user, pwd).test()
+                onResult(true, "连接成功 · ${cost}ms · 目录可写")
             } catch (e: Exception) {
-                _backupUi.value = _backupUi.value.copy(busy = false, progress = null, error = e.friendly())
+                onResult(false, e.friendly())
             }
         }
     }
