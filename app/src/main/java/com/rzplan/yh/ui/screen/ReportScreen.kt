@@ -43,6 +43,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rzplan.yh.data.EntryEntity
@@ -57,6 +59,7 @@ import com.rzplan.yh.ui.util.DateFmt
 import java.util.Calendar
 import java.util.Locale
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 internal enum class PeriodMode(val label: String) {
     WEEK("周"), MONTH("月"), YEAR("年"), CUSTOM("自定义")
@@ -663,18 +666,11 @@ private fun TrendChart(buckets: List<Bucket>, mode: PeriodMode, totalFen: Long) 
 
         Spacer(Modifier.height(4.dp))
 
-        Row(modifier = Modifier.fillMaxWidth().padding(start = 40.dp)) {
-            buckets.forEachIndexed { i, b ->
-                Text(
-                    if (showLabel(i, buckets.size, mode)) b.label else "",
-                    fontSize = 9.sp,
-                    color = TextSecondary,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
+        AxisLabelRow(
+            buckets = buckets,
+            mode = mode,
+            modifier = Modifier.fillMaxWidth().padding(start = 40.dp)
+        )
 
         Spacer(Modifier.height(6.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -690,6 +686,39 @@ private fun TrendChart(buckets: List<Bucket>, mode: PeriodMode, totalFen: Long) 
 @Composable
 private fun AxisLabel(text: String) {
     Text(text, fontSize = 9.sp, color = TextSecondary, maxLines = 1)
+}
+
+/**
+ * 横轴刻度：按柱子的实际位置摆放，文字宽度不受单根柱子宽度限制，
+ * 否则刻度会被父容器宽度裁掉只剩头一位数字。
+ */
+@Composable
+private fun AxisLabelRow(buckets: List<Bucket>, mode: PeriodMode, modifier: Modifier = Modifier) {
+    val shown = remember(buckets, mode) {
+        buckets.indices.filter { showLabel(it, buckets.size, mode) }
+    }
+    Layout(
+        content = {
+            shown.forEach { i ->
+                Text(buckets[i].label, fontSize = 9.sp, color = TextSecondary, maxLines = 1)
+            }
+        },
+        modifier = modifier
+    ) { measurables, constraints ->
+        val width = constraints.maxWidth
+        val cell = if (buckets.isEmpty()) 0f else width.toFloat() / buckets.size
+        val placeables = measurables.map { it.measure(Constraints()) }
+        val height = placeables.maxOfOrNull { it.height } ?: 0
+        layout(width, height) {
+            placeables.forEachIndexed { k, p ->
+                val idx = shown[k]
+                val centerX = cell * (idx + 0.5f)
+                val x = (centerX - p.width / 2f).roundToInt()
+                    .coerceIn(0, (width - p.width).coerceAtLeast(0))
+                p.place(x, 0)
+            }
+        }
+    }
 }
 
 /** 横轴刻度抽稀，避免挤成一团 */
