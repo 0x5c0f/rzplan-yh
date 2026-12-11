@@ -1,0 +1,253 @@
+package com.rzplan.yh.ui
+
+import android.app.Application
+import android.net.Uri
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.rzplan.yh.data.SettingsStore
+import com.rzplan.yh.data.backup.BackupFileMeta
+import com.rzplan.yh.data.backup.BackupRepository
+import com.rzplan.yh.data.backup.WebDavClient
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.io.IOException
+
+/**
+ * 全局设置的唯一状态源：首页模块布局 + WebDAV 备份。
+ * 天气自身的设置仍由 WeatherViewModel 管，两边互不引用。
+ */
+class GlobalSettingsViewModel(app: Application) : AndroidViewModel(app) {
+
+    private val settings = SettingsStore(app)
+    private val repo: BackupRepository = BackupRepository(app)
+
+    /* ---------------- 首页模块 ---------------- */
+
+    val orderedModules: StateFlow<List<AppModule>> = combine(
+        settings.moduleOrder,
+        settings.hiddenModules
+    ) { order, hidden ->
+        val safeOrder = ModuleRegistry.sanitizeOrder(order)
+        val safeHidden = ModuleRegistry.sanitizeHidden(hidden)
+        safeOrder.filter { !safeHidden.contains(it) }.mapNotNull { ModuleRegistry.byId(it) }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, ModuleRegistry.available)
+
+    val hiddenModules: StateFlow<Set<String>> = settings.hiddenModules
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+
+    /** 布局页用：全部可开关模块，按首页顺序排列（隐藏的也在这里，由 UI 标灰） */
+    val layoutModules: StateFlow<List<AppModule>> = settings.moduleOrder
+        .map { order -> ModuleRegistry.sanitizeOrder(order).mapNotNull { ModuleRegistry.byId(it) } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, ModuleRegistry.available)
+
+    /** 拖动排序：order 传当前这一屏的完整顺序，落库后由 Flow 回流刷新 */
+    fun moveModule(order: List<String>, from: Int, to: Int) {
+        if (from !in order.indices || to !in order.indices || from == to) return
+        val list = order.toMutableList()
+        list.add(to, list.removeAt(from))
+        viewModelScope.launch { settings.setModuleOrder(list) }
+    }
+
+    fun setModuleVisible(id: String, visible: Boolean) {
+        viewModelScope.launch {
+            val hidden = settings.hiddenModules.first().toMutableSet()
+            if (visible) hidden.remove(id) else hidden.add(id)
+            settings.setHiddenModules(hidden)
+        }
+    }
+
+    /** 工作台编辑态用：直接给最终顺序 + 隐藏集合 */
+    fun saveLayout(order: List<String>, hidden: Set<String>) {
+        viewModelScope.launch {
+            settings.setModuleOrder(order)
+            settings.setHiddenModules(hidden)
+        }
+    }
+
+    /* ---------------- 备份 ---------------- */
+
+    data class BackupUi(
+        val busy: Boolean = false,
+        val progress: String? = null,
+        val files: List<BackupFileMeta> = emptyList(),
+        val configured: Boolean = false,
+        val lastAt: Long = 0L,
+        val lastSize: Long = 0L,
+        val auto: Boolean = false,
+        val dailyLimit: Int = 4,
+        val url: String = "",
+        val user: String = "",
+        val hasPassword: Boolean = false,
+        val toast: String? = null,
+        val error: String? = null
+    )
+
+    private val _backupUi = MutableStateFlow(BackupUi())
+    val backupUi: StateFlow<BackupUi> = _backupUi.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            settings.davConfig.collect { c ->
+                _backupUi.value = _backupUi.value.copy(
+                    configured = c.configured,
+                    url = c.url,
+                    user = c.user,
+                    hasPassword = c.hasPassword,
+                    auto = c.auto,
+                    dailyLimit = c.dailyLimit,
+                    lastAt = c.lastBackupAt,
+                    lastSize = c.lastBackupSize
+                )
+            }
+        }
+    }
+
+    private suspend fun clientOrNull(): WebDavClient? {
+        val url = settings.davUrl.first()
+        val user = settings.davUser.first()
+        val pwd = settings.davPassword.first()
+        if (url.isBlank() || user.isBlank() || pwd.isBlank()) return null
+        return WebDavClient(url, user, pwd)
+    }
+
+    /** 保存配置并测一次连接；成功才落库，避免把错配置写进去 */
+    fun saveDavConfig(url: String, user: String, password: String) {
+        if (url.isBlank() || user.isBlank() || password.isBlank()) {
+            _backupUi.value = _backupUi.value.copy(error = "地址、账号、授权密码都要填")
+            return
+        }
+        viewModelScope.launch {
+            _backupUi.value = _backupUi.value.copy(busy = true, progress = "正在测试连接…", error = null)
+            try {
+                val cost = WebDavClient(url, user, password).test()
+                settings.setDavConfig(url, user, password)
+                _backupUi.value = _backupUi.value.copy(busy = false, progress = null, toast = "连接成功 · ${cost}ms")
+                loadFiles()
+            } catch (e: Exception) {
+                _backupUi.value = _backupUi.value.copy(busy = false, progress = null, error = e.friendly())
+            }
+        }
+    }
+
+    fun loadFiles() {
+        viewModelScope.launch {
+            val client = clientOrNull() ?: return@launch
+            _backupUi.value = _backupUi.value.copy(busy = true, progress = "正在读取网盘…")
+            try {
+                val list = client.list()
+                _backupUi.value = _backupUi.value.copy(busy = false, progress = null, files = list)
+            } catch (e: Exception) {
+                _backupUi.value = _backupUi.value.copy(busy = false, progress = null, error = e.friendly())
+            }
+        }
+    }
+
+    fun backupNow() {
+        if (_backupUi.value.busy) return
+        viewModelScope.launch {
+            val client = clientOrNull()
+            if (client == null) {
+                _backupUi.value = _backupUi.value.copy(error = "还没有配置 WebDAV 网盘")
+                return@launch
+            }
+            _backupUi.value = _backupUi.value.copy(busy = true, progress = "正在打包数据…", error = null)
+            try {
+                val json = repo.snapshotJson()
+                val name = repo.fileName()
+                _backupUi.value = _backupUi.value.copy(progress = "正在上传…")
+                client.upload(name, json)
+                val size = json.toByteArray(Charsets.UTF_8).size.toLong()
+                settings.markBackupDone(size)
+                _backupUi.value = _backupUi.value.copy(busy = false, progress = null, toast = "备份完成 · ${size / 1024}KB")
+                loadFiles()
+            } catch (e: Exception) {
+                _backupUi.value = _backupUi.value.copy(busy = false, progress = null, error = e.friendly())
+            }
+        }
+    }
+
+    fun deleteRemote(name: String) {
+        viewModelScope.launch {
+            val client = clientOrNull() ?: return@launch
+            try {
+                client.delete(name)
+                _backupUi.value = _backupUi.value.copy(files = _backupUi.value.files.filterNot { it.name == name }, toast = "已删除该备份")
+            } catch (e: Exception) {
+                _backupUi.value = _backupUi.value.copy(error = e.friendly())
+            }
+        }
+    }
+
+    /** 恢复：先下载解析出摘要给用户确认，确认后再真正写库 */
+    fun loadRemoteForRestore(name: String, onReady: (com.rzplan.yh.data.backup.BackupPayload) -> Unit) {
+        viewModelScope.launch {
+            val client = clientOrNull() ?: return@launch
+            _backupUi.value = _backupUi.value.copy(busy = true, progress = "正在读取备份…")
+            try {
+                val payload = com.rzplan.yh.data.backup.BackupCodec.decode(client.download(name))
+                _backupUi.value = _backupUi.value.copy(busy = false, progress = null)
+                onReady(payload)
+            } catch (e: Exception) {
+                _backupUi.value = _backupUi.value.copy(busy = false, progress = null, error = e.friendly())
+            }
+        }
+    }
+
+    fun restore(payload: com.rzplan.yh.data.backup.BackupPayload) {
+        viewModelScope.launch {
+            _backupUi.value = _backupUi.value.copy(busy = true, progress = "正在恢复…")
+            try {
+                repo.restore(payload)
+                _backupUi.value = _backupUi.value.copy(busy = false, progress = null, toast = "恢复完成，重启应用后生效")
+            } catch (e: Exception) {
+                _backupUi.value = _backupUi.value.copy(busy = false, progress = null, error = e.friendly())
+            }
+        }
+    }
+
+    fun exportLocal(uri: Uri) {
+        viewModelScope.launch {
+            try {
+                val json = repo.snapshotJson()
+                val size = repo.writeLocal(uri, json)
+                settings.markBackupDone(size.toLong())
+                _backupUi.value = _backupUi.value.copy(toast = "已导出到本机 · ${size / 1024}KB")
+            } catch (e: Exception) {
+                _backupUi.value = _backupUi.value.copy(error = "导出失败：${e.message ?: "未知错误"}")
+            }
+        }
+    }
+
+    fun importLocal(uri: Uri, onReady: (com.rzplan.yh.data.backup.BackupPayload) -> Unit) {
+        viewModelScope.launch {
+            try {
+                onReady(com.rzplan.yh.data.backup.BackupCodec.decode(repo.readLocal(uri)))
+            } catch (e: Exception) {
+                _backupUi.value = _backupUi.value.copy(error = "读取失败：${e.message ?: "文件不是一盒的备份"}")
+            }
+        }
+    }
+
+    fun setAuto(on: Boolean) = viewModelScope.launch { settings.setAutoBackup(on) }
+    fun setDailyLimit(n: Int) = viewModelScope.launch { settings.setDailyLimit(n) }
+
+    fun clearToast() { _backupUi.value = _backupUi.value.copy(toast = null) }
+    fun clearError() { _backupUi.value = _backupUi.value.copy(error = null) }
+
+    private fun Exception.friendly(): String {
+        val msg = message ?: "操作失败"
+        return when {
+            msg.contains("CLEARTEXT", ignoreCase = true) ->
+                "这个地址是 http，Android 不允许明文连接，请改用 https 或网盘提供的 https 地址"
+            this is IOException -> msg
+            else -> msg
+        }
+    }
+}

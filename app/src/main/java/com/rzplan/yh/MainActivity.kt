@@ -44,13 +44,18 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.rzplan.yh.data.backup.AutoBackupRunner
 import com.rzplan.yh.ui.AccountViewModel
+import com.rzplan.yh.ui.GlobalSettingsViewModel
 import com.rzplan.yh.ui.WeatherViewModel
 import com.rzplan.yh.ui.screen.AccountHomeScreen
 import com.rzplan.yh.ui.screen.AddEntryScreen
 import com.rzplan.yh.ui.screen.LocationScreen
 import com.rzplan.yh.ui.screen.ReportScreen
-import com.rzplan.yh.ui.screen.SettingsScreen
+import com.rzplan.yh.ui.screen.WeatherSettingsScreen
+import com.rzplan.yh.ui.screen.global.BackupScreen
+import com.rzplan.yh.ui.screen.global.GlobalSettingsScreen
+import com.rzplan.yh.ui.screen.global.HomeLayoutScreen
 import com.rzplan.yh.ui.screen.WeatherScreen
 import com.rzplan.yh.ui.screen.WorkspaceScreen
 import com.rzplan.yh.ui.theme.BluePrimary
@@ -60,6 +65,12 @@ import com.rzplan.yh.ui.theme.YhTheme
 import com.rzplan.yh.ui.theme.scaledTypography
 
 class MainActivity : ComponentActivity() {
+    override fun onStop() {
+        super.onStop()
+        // 「正常退出应用时备份一次」：只有真正结束（返回键退出/系统回收前台）才算，切后台不算
+        if (isFinishing) AutoBackupRunner.maybeRun(this)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -76,6 +87,9 @@ class MainActivity : ComponentActivity() {
 private const val ROUTE_WORKSPACE = "workspace"
 private const val ROUTE_WEATHER_MODULE = "weather_module"
 private const val ROUTE_ACCOUNT_MODULE = "account_module"
+private const val ROUTE_GLOBAL_SETTINGS = "global_settings"
+private const val ROUTE_HOME_LAYOUT = "home_layout"
+private const val ROUTE_BACKUP = "backup"
 
 private sealed class Tab(val route: String, val label: String, val icon: ImageVector) {
     data object Weather : Tab("weather", "天气", Icons.Default.Cloud)
@@ -88,15 +102,24 @@ private val tabs = listOf(Tab.Weather, Tab.Locations, Tab.Settings)
 @Composable
 private fun AppRoot(viewModel: WeatherViewModel) {
     val navController = rememberNavController()
+    val settingsViewModel: GlobalSettingsViewModel = viewModel()
 
     NavHost(
         navController = navController,
         startDestination = ROUTE_WORKSPACE
     ) {
         composable(ROUTE_WORKSPACE) {
+            val modules by settingsViewModel.orderedModules.collectAsState()
             WorkspaceScreen(
-                onOpenWeather = { navController.navigate(ROUTE_WEATHER_MODULE) },
-                onOpenAccount = { navController.navigate(ROUTE_ACCOUNT_MODULE) }
+                modules = modules,
+                onOpenModule = { id ->
+                    when (id) {
+                        "weather" -> navController.navigate(ROUTE_WEATHER_MODULE)
+                        "account" -> navController.navigate(ROUTE_ACCOUNT_MODULE)
+                    }
+                },
+                onOpenSettings = { navController.navigate(ROUTE_GLOBAL_SETTINGS) },
+                onLayoutChanged = { order, hidden -> settingsViewModel.saveLayout(order, hidden) }
             )
         }
         composable(ROUTE_WEATHER_MODULE) {
@@ -105,8 +128,31 @@ private fun AppRoot(viewModel: WeatherViewModel) {
         composable(ROUTE_ACCOUNT_MODULE) {
             AccountModule(onBack = { navController.popBackStack() })
         }
+        composable(ROUTE_GLOBAL_SETTINGS) {
+            val modules by settingsViewModel.orderedModules.collectAsState()
+            val backup by settingsViewModel.backupUi.collectAsState()
+            GlobalSettingsScreen(
+                moduleCount = modules.size,
+                backupConfigured = backup.configured,
+                lastBackupText = if (backup.lastAt > 0) "上次 " + formatBackupTime(backup.lastAt) else "还没有备份过",
+                versionName = com.rzplan.yh.BuildConfig.VERSION_NAME,
+                onBack = { navController.popBackStack() },
+                onOpenHomeLayout = { navController.navigate(ROUTE_HOME_LAYOUT) },
+                onOpenBackup = { navController.navigate(ROUTE_BACKUP) }
+            )
+        }
+        composable(ROUTE_HOME_LAYOUT) {
+            HomeLayoutScreen(viewModel = settingsViewModel, onBack = { navController.popBackStack() })
+        }
+        composable(ROUTE_BACKUP) {
+            BackupScreen(viewModel = settingsViewModel, onBack = { navController.popBackStack() })
+        }
     }
 }
+
+/** 设置页里的「上次备份 MM-dd HH:mm」 */
+private fun formatBackupTime(millis: Long): String =
+    java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date(millis))
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -178,7 +224,7 @@ private fun WeatherModule(
                     onSelectLocation = { navController.navigate(Tab.Weather.route) }
                 )
             }
-            composable(Tab.Settings.route) { SettingsScreen(viewModel) }
+            composable(Tab.Settings.route) { WeatherSettingsScreen(viewModel) }
         }
     }
     }

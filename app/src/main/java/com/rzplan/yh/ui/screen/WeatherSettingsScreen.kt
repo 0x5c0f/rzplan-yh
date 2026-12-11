@@ -62,7 +62,7 @@ import com.rzplan.yh.ui.theme.TextSecondary
 import kotlin.math.roundToInt
 
 @Composable
-fun SettingsScreen(viewModel: WeatherViewModel) {
+fun WeatherSettingsScreen(viewModel: WeatherViewModel) {
     val context = LocalContext.current
     val key by viewModel.heweatherKey.collectAsState()
     val host by viewModel.heweatherHost.collectAsState()

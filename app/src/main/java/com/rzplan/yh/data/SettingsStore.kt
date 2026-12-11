@@ -1,53 +1,189 @@
 package com.rzplan.yh.data
 
 import android.content.Context
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private val Context.settingsDataStore by preferencesDataStore(name = "settings")
 
 /**
- * 用户设置持久化：天气数据源选择、和风 API Key 与专属 API Host（仅存本机，不上传）。
+ * 全 App 设置持久化（DataStore，单例文件 settings）。
+ *
+ * 分三组键，互不依赖：
+ *  - 天气：数据源、和风 Key 与专属 Host、字体缩放
+ *  - 首页：模块顺序、被隐藏的模块
+ *  - 备份：WebDAV 账号、自动备份开关与配额、上次备份信息
+ *
+ * 备份文件里只包含「数据」与「首页/天气这类可迁移配置」，
+ * 不包含 WebDAV 账号密码（属于本机凭据，换机应重新填写）。
  */
 class SettingsStore(private val context: Context) {
 
-    private object Keys {
+    private object Weather {
         val PROVIDER = stringPreferencesKey("weather_provider")
         val HEWEATHER_KEY = stringPreferencesKey("heweather_key")
         val HEWEATHER_HOST = stringPreferencesKey("heweather_host")
         val FONT_SCALE = floatPreferencesKey("font_scale")
     }
 
-    val selectedProviderId: Flow<String> = context.settingsDataStore.data
-        .map { it[Keys.PROVIDER] ?: "free" }
-
-    val heweatherKey: Flow<String> = context.settingsDataStore.data
-        .map { it[Keys.HEWEATHER_KEY] ?: "" }
-
-    val heweatherHost: Flow<String> = context.settingsDataStore.data
-        .map { it[Keys.HEWEATHER_HOST] ?: "" }
-
-    /** 关爱版全局字体缩放：1.0=标准，>1=放大（老年阅读） */
-    val fontScale: Flow<Float> = context.settingsDataStore.data
-        .map { it[Keys.FONT_SCALE] ?: 1f }
-
-    suspend fun setProvider(id: String) {
-        context.settingsDataStore.edit { it[Keys.PROVIDER] = id }
+    private object Home {
+        val ORDER = stringPreferencesKey("module_order")
+        val HIDDEN = stringPreferencesKey("module_hidden")
     }
 
-    suspend fun setHeWeatherKey(key: String) {
-        context.settingsDataStore.edit { it[Keys.HEWEATHER_KEY] = key.trim() }
+    private object Backup {
+        val DAV_URL = stringPreferencesKey("dav_url")
+        val DAV_USER = stringPreferencesKey("dav_user")
+        val DAV_PASSWORD = stringPreferencesKey("dav_password")
+        val AUTO = booleanPreferencesKey("dav_auto")
+        val DAILY_LIMIT = intPreferencesKey("dav_daily_limit")
+        val LAST_TIME = stringPreferencesKey("dav_last_time")
+        val LAST_SIZE = stringPreferencesKey("dav_last_size")
+        val TODAY_DATE = stringPreferencesKey("dav_today_date")
+        val TODAY_COUNT = intPreferencesKey("dav_today_count")
     }
 
-    suspend fun setHeWeatherHost(host: String) {
-        context.settingsDataStore.edit { it[Keys.HEWEATHER_HOST] = host.trim() }
+    private val data: Flow<Preferences> = context.settingsDataStore.data
+
+    /* ---------------- 天气 ---------------- */
+
+    val selectedProviderId: Flow<String> = data.map { it[Weather.PROVIDER] ?: "free" }
+    val heweatherKey: Flow<String> = data.map { it[Weather.HEWEATHER_KEY] ?: "" }
+    val heweatherHost: Flow<String> = data.map { it[Weather.HEWEATHER_HOST] ?: "" }
+
+    /** 关爱版字体缩放：1.0=标准，>1=放大（仅作用于天气模块） */
+    val fontScale: Flow<Float> = data.map { it[Weather.FONT_SCALE] ?: 1f }
+
+    suspend fun setProvider(id: String) = edit { it[Weather.PROVIDER] = id }
+    suspend fun setHeWeatherKey(key: String) = edit { it[Weather.HEWEATHER_KEY] = key.trim() }
+    suspend fun setHeWeatherHost(host: String) = edit { it[Weather.HEWEATHER_HOST] = host.trim() }
+    suspend fun setFontScale(scale: Float) = edit { it[Weather.FONT_SCALE] = scale }
+
+    suspend fun snapshotWeather(): WeatherSettings {
+        val p = data.first()
+        return WeatherSettings(
+            providerId = p[Weather.PROVIDER] ?: "free",
+            key = p[Weather.HEWEATHER_KEY] ?: "",
+            host = p[Weather.HEWEATHER_HOST] ?: "",
+            fontScale = p[Weather.FONT_SCALE] ?: 1f
+        )
     }
 
-    suspend fun setFontScale(scale: Float) {
-        context.settingsDataStore.edit { it[Keys.FONT_SCALE] = scale }
+    suspend fun restoreWeather(s: WeatherSettings) = edit {
+        it[Weather.PROVIDER] = s.providerId
+        it[Weather.HEWEATHER_KEY] = s.key
+        it[Weather.HEWEATHER_HOST] = s.host
+        it[Weather.FONT_SCALE] = s.fontScale
     }
+
+    /* ---------------- 首页模块 ---------------- */
+
+    /** 模块全量顺序（逗号分隔的 id）；空表示用默认顺序 */
+    val moduleOrder: Flow<List<String>> = data.map { it[Home.ORDER].toCsv() }
+    /** 被隐藏的模块 id */
+    val hiddenModules: Flow<Set<String>> = data.map { it[Home.HIDDEN].toCsv().toSet() }
+
+    suspend fun setModuleOrder(order: List<String>) = edit { it[Home.ORDER] = order.joinToString(",") }
+    suspend fun setHiddenModules(hidden: Set<String>) = edit { it[Home.HIDDEN] = hidden.joinToString(",") }
+
+    /* ---------------- WebDAV ---------------- */
+
+    val davUrl: Flow<String> = data.map { it[Backup.DAV_URL] ?: "" }
+    val davUser: Flow<String> = data.map { it[Backup.DAV_USER] ?: "" }
+    /** 授权密码：仅存本机，不写入备份文件，也不在界面上回显 */
+    val davPassword: Flow<String> = data.map { it[Backup.DAV_PASSWORD] ?: "" }
+    val autoBackup: Flow<Boolean> = data.map { it[Backup.AUTO] ?: false }
+    val dailyLimit: Flow<Int> = data.map { it[Backup.DAILY_LIMIT] ?: 4 }
+    val lastBackupAt: Flow<Long> = data.map { it[Backup.LAST_TIME]?.toLongOrNull() ?: 0L }
+    val lastBackupSize: Flow<Long> = data.map { it[Backup.LAST_SIZE]?.toLongOrNull() ?: 0L }
+
+    /** 一次性读出 WebDAV 全部配置，避免 UI 层同时 combine 七八个 Flow */
+    val davConfig: Flow<DavConfig> = data.map { p ->
+        DavConfig(
+            url = p[Backup.DAV_URL] ?: "",
+            user = p[Backup.DAV_USER] ?: "",
+            hasPassword = !p[Backup.DAV_PASSWORD].isNullOrBlank(),
+            auto = p[Backup.AUTO] ?: false,
+            dailyLimit = p[Backup.DAILY_LIMIT] ?: 4,
+            lastBackupAt = p[Backup.LAST_TIME]?.toLongOrNull() ?: 0L,
+            lastBackupSize = p[Backup.LAST_SIZE]?.toLongOrNull() ?: 0L
+        )
+    }
+
+    suspend fun setDavConfig(url: String, user: String, password: String) = edit {
+        it[Backup.DAV_URL] = url.trim()
+        it[Backup.DAV_USER] = user.trim()
+        if (password.isNotEmpty()) it[Backup.DAV_PASSWORD] = password
+    }
+
+    suspend fun clearDavConfig() = edit {
+        it.remove(Backup.DAV_URL)
+        it.remove(Backup.DAV_USER)
+        it.remove(Backup.DAV_PASSWORD)
+    }
+
+    suspend fun setAutoBackup(on: Boolean) = edit { it[Backup.AUTO] = on }
+    suspend fun setDailyLimit(n: Int) = edit { it[Backup.DAILY_LIMIT] = n.coerceIn(1, 99) }
+    suspend fun markBackupDone(sizeBytes: Long, atMillis: Long = System.currentTimeMillis()) = edit {
+        it[Backup.LAST_TIME] = atMillis.toString()
+        it[Backup.LAST_SIZE] = sizeBytes.toString()
+    }
+
+    /** 当天已自动备份次数（跨天自动归零） */
+    suspend fun todayAutoCount(): Int {
+        val p = data.first()
+        return if (p[Backup.TODAY_DATE] == dayStamp()) p[Backup.TODAY_COUNT] ?: 0 else 0
+    }
+
+    suspend fun bumpAutoCount() {
+        val today = dayStamp()
+        context.settingsDataStore.edit {
+            val cur = if (it[Backup.TODAY_DATE] == today) it[Backup.TODAY_COUNT] ?: 0 else 0
+            it[Backup.TODAY_DATE] = today
+            it[Backup.TODAY_COUNT] = cur + 1
+        }
+    }
+
+    /* ---------------- 内部 ---------------- */
+
+    private suspend fun edit(block: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {
+        context.settingsDataStore.edit { block(it) }
+    }
+
+    private fun dayStamp(): String {
+        val c = java.util.Calendar.getInstance()
+        return "%04d%02d%02d".format(c.get(java.util.Calendar.YEAR), c.get(java.util.Calendar.MONTH) + 1, c.get(java.util.Calendar.DAY_OF_MONTH))
+    }
+
+    private fun String?.toCsv(): List<String> =
+        this?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() } ?: emptyList()
 }
+
+/** WebDAV 配置快照（密码只给"有没有"，不回显内容） */
+data class DavConfig(
+    val url: String,
+    val user: String,
+    val hasPassword: Boolean,
+    val auto: Boolean,
+    val dailyLimit: Int,
+    val lastBackupAt: Long,
+    val lastBackupSize: Long
+) {
+    val configured: Boolean get() = url.isNotBlank() && user.isNotBlank() && hasPassword
+}
+
+/** 天气相关配置快照，用于备份与恢复 */
+data class WeatherSettings(
+    val providerId: String,
+    val key: String,
+    val host: String,
+    val fontScale: Float
+)

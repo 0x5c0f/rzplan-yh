@@ -28,4 +28,15 @@ interface LocationDao {
 
     @Query("UPDATE locations SET isDefault = 1 WHERE id = :id")
     suspend fun setDefault(id: Long)
+
+    /* ---- 备份与恢复：整表读写 ---- */
+
+    @Query("SELECT * FROM locations ORDER BY createdAt ASC, id ASC")
+    suspend fun allOnce(): List<LocationEntity>
+
+    @Insert
+    suspend fun insertAll(items: List<LocationEntity>)
+
+    @Query("DELETE FROM locations")
+    suspend fun clearAll()
 }

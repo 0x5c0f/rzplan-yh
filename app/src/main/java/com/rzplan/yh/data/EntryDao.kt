@@ -26,4 +26,15 @@ interface EntryDao {
 
     @Query("SELECT COALESCE(SUM(amountFen), 0) FROM entries WHERE type = :type AND dateTime >= :start AND dateTime < :end")
     fun sumByType(type: String, start: Long, end: Long): Flow<Long>
+
+    /* ---- 备份与恢复：整表读写，供 BackupRepository 使用 ---- */
+
+    @Query("SELECT * FROM entries ORDER BY dateTime ASC")
+    suspend fun allOnce(): List<EntryEntity>
+
+    @Insert
+    suspend fun insertAll(items: List<EntryEntity>)
+
+    @Query("DELETE FROM entries")
+    suspend fun clearAll()
 }
