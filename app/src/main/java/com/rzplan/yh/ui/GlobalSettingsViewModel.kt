@@ -85,6 +85,8 @@ class GlobalSettingsViewModel(app: Application) : AndroidViewModel(app) {
         val lastSize: Long = 0L,
         val auto: Boolean = false,
         val intervalHours: Int = SettingsStore.DEFAULT_INTERVAL_HOURS,
+        /** 下一次自动备份（墙上时间，毫秒）；0 表示未排 */
+        val nextAt: Long = 0L,
         /** 网盘最多保留几份，0 = 不限制 */
         val maxFiles: Int = SettingsStore.DEFAULT_MAX_FILES,
         val url: String = "",
@@ -126,6 +128,7 @@ class GlobalSettingsViewModel(app: Application) : AndroidViewModel(app) {
                     hasPassword = c.hasPassword,
                     auto = c.auto,
                     intervalHours = c.intervalHours,
+                    nextAt = c.nextBackupAt,
                     maxFiles = c.maxFiles,
                     lastAt = c.lastBackupAt,
                     lastSize = c.lastBackupSize

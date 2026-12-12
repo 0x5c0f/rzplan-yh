@@ -158,7 +158,9 @@ fun BackupScreen(
                         )
                         Text(
                             if (ui.busy) "备份中，可以先去别的页面"
-                            else if (ui.configured) {
+                            else if (ui.configured && ui.auto && ui.nextAt > 0) {
+                                "下次 ${formatTime(ui.nextAt)} · ${intervalLabel(ui.intervalHours)}"
+                            } else if (ui.configured) {
                                 "${formatSize(ui.lastSize)} · ${hostLabel(ui.url)} · 共 ${ui.files.size} 份"
                             } else {
                                 "连上个人网盘后，账目才真正属于你自己"
@@ -467,7 +469,7 @@ private fun IntervalDialog(
     onDismiss: () -> Unit,
     onPick: (Int) -> Unit
 ) {
-    val values = listOf(6, 12, 24, 48)
+    val values = com.rzplan.yh.data.SettingsStore.INTERVAL_CHOICES.toList()
     HbPickSheet(
         title = "多久自动备份一次",
         hint = "到点由系统唤醒执行，应用没打开也会备份；账目改动不频繁的话 24 小时足够",
@@ -478,10 +480,9 @@ private fun IntervalDialog(
     )
 }
 
-/** 6 → 每 6 小时；24 → 每天；48 → 每 2 天 */
-private fun intervalLabel(hours: Int): String = when {
+/** 6 → 每 6 小时；24 → 每天；168 → 每 7 天 */
+internal fun intervalLabel(hours: Int): String = when {
     hours == 24 -> "每天"
-    hours == 48 -> "每 2 天"
     hours % 24 == 0 -> "每 ${hours / 24} 天"
     else -> "每 $hours 小时"
 }

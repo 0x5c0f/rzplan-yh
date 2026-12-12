@@ -106,7 +106,7 @@ class SettingsStore(private val context: Context) {
     /** 授权密码：仅存本机，不写入备份文件，也不在界面上回显 */
     val davPassword: Flow<String> = data.map { it[Backup.DAV_PASSWORD] ?: "" }
     val autoBackup: Flow<Boolean> = data.map { it[Backup.AUTO] ?: false }
-    val intervalHours: Flow<Int> = data.map { it[Backup.INTERVAL_HOURS] ?: DEFAULT_INTERVAL_HOURS }
+    val intervalHours: Flow<Int> = data.map { sanitizeInterval(it[Backup.INTERVAL_HOURS]) }
     val maxFiles: Flow<Int> = data.map { it[Backup.MAX_FILES] ?: DEFAULT_MAX_FILES }
     val lastBackupAt: Flow<Long> = data.map { it[Backup.LAST_TIME]?.toLongOrNull() ?: 0L }
     val lastBackupSize: Flow<Long> = data.map { it[Backup.LAST_SIZE]?.toLongOrNull() ?: 0L }
@@ -118,10 +118,11 @@ class SettingsStore(private val context: Context) {
             user = p[Backup.DAV_USER] ?: "",
             hasPassword = !p[Backup.DAV_PASSWORD].isNullOrBlank(),
             auto = p[Backup.AUTO] ?: false,
-            intervalHours = p[Backup.INTERVAL_HOURS] ?: DEFAULT_INTERVAL_HOURS,
+            intervalHours = sanitizeInterval(p[Backup.INTERVAL_HOURS]),
             maxFiles = p[Backup.MAX_FILES] ?: DEFAULT_MAX_FILES,
             lastBackupAt = p[Backup.LAST_TIME]?.toLongOrNull() ?: 0L,
-            lastBackupSize = p[Backup.LAST_SIZE]?.toLongOrNull() ?: 0L
+            lastBackupSize = p[Backup.LAST_SIZE]?.toLongOrNull() ?: 0L,
+            nextBackupAt = p[Backup.NEXT_TIME]?.toLongOrNull() ?: 0L
         )
     }
 
@@ -161,6 +162,12 @@ class SettingsStore(private val context: Context) {
         const val DEFAULT_MAX_FILES = 10
         /** 默认每 12 小时自动备份一次 */
         const val DEFAULT_INTERVAL_HOURS = 12
+        /** 可选间隔：6 小时 / 12 小时 / 1 天 / 7 天 */
+        val INTERVAL_CHOICES = intArrayOf(6, 12, 24, 168)
+
+        /** 老版本存过 48 之类的值，统一夹回可选集合，避免下拉里没有任何一项被选中 */
+        fun sanitizeInterval(raw: Int?): Int =
+            if (raw != null && INTERVAL_CHOICES.contains(raw)) raw else DEFAULT_INTERVAL_HOURS
     }
 
     private fun dayStamp(): String {
@@ -181,7 +188,8 @@ data class DavConfig(
     val intervalHours: Int,
     val maxFiles: Int,
     val lastBackupAt: Long,
-    val lastBackupSize: Long
+    val lastBackupSize: Long,
+    val nextBackupAt: Long
 ) {
     val configured: Boolean get() = url.isNotBlank() && user.isNotBlank() && hasPassword
 }

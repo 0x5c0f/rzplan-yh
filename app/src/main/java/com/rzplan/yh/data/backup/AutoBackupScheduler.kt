@@ -6,6 +6,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.SystemClock
 import com.rzplan.yh.data.SettingsStore
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -35,17 +36,20 @@ object AutoBackupScheduler {
 
     fun schedule(context: Context, intervalHours: Int) {
         val am = context.getSystemService(AlarmManager::class.java) ?: return
-        val hours = intervalHours.coerceIn(1, 168)
-        val at = System.currentTimeMillis() + hours * 60L * 60L * 1000L
+        val hours = SettingsStore.sanitizeInterval(intervalHours)
+        val span = hours * 60L * 60L * 1000L
         val pi = pending(context)
         am.cancel(pi)
+        // 用 ELAPSED_REALTIME_WAKEUP：时间是单调递增的，用户改系统时间、跨时区都不会把它推歪
+        val triggerAt = SystemClock.elapsedRealtime() + span
         try {
-            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+            am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAt, pi)
         } catch (_: SecurityException) {
-            // 个别 ROM 限制精确闹钟，退回普通闹钟，最多晚一点
-            am.set(AlarmManager.RTC_WAKEUP, at, pi)
+            // 个别 ROM 限制，退回普通闹钟，最多晚一点
+            am.set(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAt, pi)
         }
-        runCatching { runBlocking { SettingsStore(context).setNextBackupAt(at) } }
+        // 界面上显示的是墙上时间，单独存一份
+        runCatching { runBlocking { SettingsStore(context).setNextBackupAt(System.currentTimeMillis() + span) } }
     }
 
     fun cancel(context: Context) {
@@ -53,11 +57,24 @@ object AutoBackupScheduler {
         runCatching { runBlocking { SettingsStore(context).setNextBackupAt(0L) } }
     }
 
-    /** 应用每次启动时校准一次：设置开着但没有闹钟（比如刚升级、被系统清过）就补排 */
+    /**
+     * 应用每次启动时校准一次，解决两类「漏跑」：
+     * 1) 升级/被系统清过闹钟 —— 设置开着就重排；
+     * 2) 关机、离线、ROM 静默清理期间错过的间隔 —— 上次备份已经超期就先补一次，再按间隔排下一次。
+     * 这样即使某些国产 ROM 拦了闹钟，只要用户打开过应用，数据也会补上。
+     */
     fun ensure(context: Context) {
         runBlocking {
-            val cfg = SettingsStore(context).davConfig.first()
-            if (cfg.auto && cfg.configured) schedule(context, cfg.intervalHours)
+            val store = SettingsStore(context)
+            val cfg = store.davConfig.first()
+            if (!cfg.auto || !cfg.configured) return@runBlocking
+            val now = System.currentTimeMillis()
+            val overdue = cfg.lastBackupAt > 0 &&
+                now - cfg.lastBackupAt >= cfg.intervalHours * 60L * 60L * 1000L
+            if (overdue) {
+                Thread { AutoBackupRunner.runNow(context) }.start()
+            }
+            schedule(context, cfg.intervalHours)
         }
     }
 }
