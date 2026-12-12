@@ -4,6 +4,7 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.rzplan.yh.data.AppDatabase
 import com.rzplan.yh.data.SettingsStore
 import com.rzplan.yh.data.backup.BackupFileMeta
 import com.rzplan.yh.data.backup.BackupRepository
@@ -89,6 +90,25 @@ class GlobalSettingsViewModel(app: Application) : AndroidViewModel(app) {
         val error: String? = null
     )
 
+    /** 只读校验结果：文件里的统计 vs 本机库里的统计 */
+    data class VerifyResult(
+        val fileName: String,
+        val appVersion: String,
+        val entries: Int,
+        val dbEntries: Int,
+        val expenseFen: Long,
+        val dbExpenseFen: Long,
+        val incomeFen: Long,
+        val dbIncomeFen: Long,
+        val locations: Int,
+        val dbLocations: Int
+    ) {
+        /** 完全一致：条数、收支合计、地点数全部对得上 */
+        val identical: Boolean
+            get() = entries == dbEntries && expenseFen == dbExpenseFen &&
+                incomeFen == dbIncomeFen && locations == dbLocations
+    }
+
     private val _backupUi = MutableStateFlow(BackupUi())
     val backupUi: StateFlow<BackupUi> = _backupUi.asStateFlow()
 
@@ -172,6 +192,65 @@ class GlobalSettingsViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
     }
+
+    /* ---------------- 校验（只读） ---------------- */
+
+    /** 本机当前的统计口径，和备份文件里的算法保持一致 */
+    private suspend fun localStats(): Triple<List<com.rzplan.yh.data.EntryEntity>, Long, Long> {
+        val entries = AppDatabase.getInstance(getApplication()).entryDao().allOnce()
+        val expense = entries.filter { it.type == "expense" }.sumOf { it.amountFen }
+        val income = entries.filter { it.type == "income" }.sumOf { it.amountFen }
+        return Triple(entries, expense, income)
+    }
+
+    private suspend fun compare(fileName: String, payload: com.rzplan.yh.data.backup.BackupPayload): VerifyResult {
+        val (entries, expense, income) = localStats()
+        val dbLocations = AppDatabase.getInstance(getApplication()).locationDao().allOnce().size
+        return VerifyResult(
+            fileName = fileName,
+            appVersion = payload.appVersion,
+            entries = payload.entries.size,
+            dbEntries = entries.size,
+            expenseFen = payload.entries.filter { it.type == "expense" }.sumOf { it.amountFen },
+            dbExpenseFen = expense,
+            incomeFen = payload.entries.filter { it.type == "income" }.sumOf { it.amountFen },
+            dbIncomeFen = income,
+            locations = payload.locations.size,
+            dbLocations = dbLocations
+        )
+    }
+
+    private val _verify = MutableStateFlow<VerifyResult?>(null)
+    val verify: StateFlow<VerifyResult?> = _verify.asStateFlow()
+
+    /** 校验网盘里最新的一份备份：只下载解析，不写库 */
+    fun verifyRemoteLatest() {
+        if (_backupUi.value.busy) return
+        viewModelScope.launch {
+            val client = clientOrNull()
+            if (client == null) {
+                _backupUi.value = _backupUi.value.copy(error = "还没有配置 WebDAV 网盘")
+                return@launch
+            }
+            _backupUi.value = _backupUi.value.copy(busy = true, progress = "正在读取最近一份备份…", error = null)
+            try {
+                val newest = client.list().firstOrNull()
+                if (newest == null) {
+                    _backupUi.value = _backupUi.value.copy(busy = false, progress = null, error = "网盘里还没有备份文件，先点「立即备份」")
+                    return@launch
+                }
+                _backupUi.value = _backupUi.value.copy(progress = "正在解析 ${newest.name}…")
+                val payload = com.rzplan.yh.data.backup.BackupCodec.decode(client.download(newest.name))
+                val result = compare(newest.name, payload)
+                _verify.value = result
+                _backupUi.value = _backupUi.value.copy(busy = false, progress = null)
+            } catch (e: Exception) {
+                _backupUi.value = _backupUi.value.copy(busy = false, progress = null, error = e.friendly())
+            }
+        }
+    }
+
+    fun clearVerify() { _verify.value = null }
 
     fun backupNow() {
         if (_backupUi.value.busy) return

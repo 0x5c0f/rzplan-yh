@@ -23,6 +23,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -36,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -70,6 +72,7 @@ fun BackupScreen(
     onOpenFiles: () -> Unit
 ) {
     val ui by viewModel.backupUi.collectAsState()
+    val verifyResult by viewModel.verify.collectAsState()
     val context = LocalContext.current
 
     var davDialog by remember { mutableStateOf(false) }
@@ -109,68 +112,68 @@ fun BackupScreen(
     Column(modifier = Modifier.fillMaxSize().background(Hb.Bg).statusBarsPadding().navigationBarsPadding()) {
         HbNavBar(title = "备份与恢复", onBack = onBack)
 
+        // 页面级进度：3dp 槽位恒定存在，空闲时透明，备份时才有内容，因此不会推挤下方任何卡片
+        Box(modifier = Modifier.fillMaxWidth().height(3.dp)) {
+            if (ui.busy) {
+                LinearProgressIndicator(
+                    modifier = Modifier.fillMaxSize(),
+                    color = Hb.Blue,
+                    trackColor = Color(0xFFE3E9F5)
+                )
+            }
+        }
+
         Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
 
-            // 顶部状态条
+            // 顶部状态条：高度恒定 78dp，备份时只替换文案，不撑开
             androidx.compose.material3.Surface(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 13.dp),
                 shape = RoundedCornerShape(20.dp),
                 color = Color.White,
                 shadowElevation = 2.dp
             ) {
-                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .background(Hb.BlueLight, RoundedCornerShape(11.dp)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Default.Cloud, contentDescription = null, tint = Hb.Blue, modifier = Modifier.size(18.dp))
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                if (ui.lastAt > 0) "上次备份 ${formatTime(ui.lastAt)}" else "还没有备份过",
-                                fontSize = 14.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Hb.Text
-                            )
-                            Text(
-                                if (ui.configured) {
-                                    "${formatSize(ui.lastSize)} · ${hostLabel(ui.url)} · 共 ${ui.files.size} 份"
-                                } else {
-                                    "连上个人网盘后，账目才真正属于你自己"
-                                },
-                                fontSize = 11.5.sp,
-                                color = Hb.Sub,
-                                modifier = Modifier.padding(top = 2.dp)
-                            )
-                        }
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(78.dp).padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .background(Hb.BlueLight, RoundedCornerShape(11.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Default.Cloud, contentDescription = null, tint = Hb.Blue, modifier = Modifier.size(18.dp))
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            if (ui.configured) (if (ui.auto) "自动开" else "自动关") else "未配置",
-                            fontSize = 13.sp,
-                            color = if (ui.configured) Hb.Green else Hb.Warn
+                            if (ui.busy) (ui.progress ?: "正在备份…")
+                            else if (ui.lastAt > 0) "上次备份 ${formatTime(ui.lastAt)}" else "还没有备份过",
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Hb.Text,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            if (ui.busy) "备份中，可以先去别的页面"
+                            else if (ui.configured) {
+                                "${formatSize(ui.lastSize)} · ${hostLabel(ui.url)} · 共 ${ui.files.size} 份"
+                            } else {
+                                "连上个人网盘后，账目才真正属于你自己"
+                            },
+                            fontSize = 11.5.sp,
+                            color = Hb.Sub,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 2.dp)
                         )
                     }
-                    if (ui.busy) {
-                        Spacer(Modifier.height(10.dp))
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(6.dp)
-                                .clip(RoundedCornerShape(99.dp))
-                                .background(Color(0xFFE7ECF6))
-                        )
-                        if (ui.progress != null) {
-                            Text(
-                                ui.progress!!,
-                                fontSize = 11.5.sp,
-                                color = Hb.Sub,
-                                modifier = Modifier.padding(top = 6.dp)
-                            )
-                        }
-                    }
+                    Text(
+                        if (ui.configured) (if (ui.auto) "自动开" else "自动关") else "未配置",
+                        fontSize = 13.sp,
+                        color = if (ui.configured) Hb.Green else Hb.Warn
+                    )
                 }
             }
 
@@ -188,6 +191,16 @@ fun BackupScreen(
                     subtitle = "把当前所有数据传到网盘",
                     divider = true,
                     onClick = { if (ui.configured) viewModel.backupNow() else davDialog = true }
+                )
+                HbRow(
+                    title = "校验备份",
+                    subtitle = "只读检查，不改动任何数据",
+                    value = if (ui.busy) "校验中" else null,
+                    valueColor = Hb.Sub,
+                    divider = true,
+                    onClick = {
+                        if (ui.configured) viewModel.verifyRemoteLatest() else davDialog = true
+                    }
                 )
                 HbRow(
                     title = "从备份恢复",
@@ -287,6 +300,18 @@ fun BackupScreen(
         )
     }
 
+    verifyResult?.let { r ->
+        VerifyResultDialog(
+            result = r,
+            onDismiss = { viewModel.clearVerify() },
+            onGoRestore = {
+                viewModel.clearVerify()
+                viewModel.loadFiles()
+                onOpenFiles()
+            }
+        )
+    }
+
     restoreTarget?.let { payload ->
         RestoreConfirmDialog(
             payload = payload,
@@ -379,6 +404,67 @@ internal fun DavConfigDialog(
                 corner = 13.dp,
                 modifier = Modifier.weight(1f),
                 onClick = { onConfirm(url, user, pwd) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun VerifyResultDialog(
+    result: GlobalSettingsViewModel.VerifyResult,
+    onDismiss: () -> Unit,
+    onGoRestore: () -> Unit
+) {
+    HbDialog(onDismiss = onDismiss) {
+        HbDialogTitle("校验结果")
+        HbDialogHint("只读取文件做比对，没有改动任何数据")
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(Color(0xFFF7F9FE))
+                .padding(horizontal = 14.dp, vertical = 10.dp)
+        ) {
+            SummaryLine("备份文件", result.fileName)
+            SummaryLine("账单", "本机 ${result.dbEntries} 笔 / 备份 ${result.entries} 笔")
+            SummaryLine("支出合计", money(result.dbExpenseFen) + " / " + money(result.expenseFen))
+            SummaryLine("收入合计", money(result.dbIncomeFen) + " / " + money(result.incomeFen))
+            SummaryLine("天气地点", "${result.dbLocations} 个 / ${result.locations} 个")
+        }
+        Spacer(Modifier.height(12.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(if (result.identical) Color(0xFFEAF8F0) else Color(0xFFFFF6EA))
+                .padding(horizontal = 10.dp, vertical = 8.dp)
+        ) {
+            Text(
+                if (result.identical) "和本机数据完全一致，可以放心恢复"
+                else "账单差 ${result.entries - result.dbEntries} 笔，合计对不上，恢复前先看清差异",
+                fontSize = 11.5.sp,
+                color = if (result.identical) Hb.Green else Color(0xFFB4601F),
+                lineHeight = 17.sp
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        HbDialogActions {
+            HbButton(
+                text = "关闭",
+                style = HbButtonStyle.Ghost,
+                height = 44.dp,
+                corner = 13.dp,
+                modifier = Modifier.weight(1f),
+                onClick = onDismiss
+            )
+            HbButton(
+                text = "去恢复",
+                style = HbButtonStyle.Primary,
+                height = 44.dp,
+                corner = 13.dp,
+                modifier = Modifier.weight(1f),
+                onClick = onGoRestore
             )
         }
     }
@@ -499,6 +585,16 @@ internal fun formatTime(millis: Long): String =
 
 internal fun formatFileDate(millis: Long): String =
     SimpleDateFormat("yyyyMMdd-HHmm", Locale.getDefault()).format(Date(millis))
+
+/** 分 → ¥12,480.36 */
+internal fun money(fen: Long): String {
+    val negative = fen < 0
+    val abs = kotlin.math.abs(fen)
+    val yuan = abs / 100
+    val cents = abs % 100
+    val grouped = "%,d".format(yuan)
+    return (if (negative) "-¥" else "¥") + grouped + "." + String.format(Locale.US, "%02d", cents)
+}
 
 internal fun formatSize(bytes: Long): String = when {
     bytes <= 0 -> "—"
