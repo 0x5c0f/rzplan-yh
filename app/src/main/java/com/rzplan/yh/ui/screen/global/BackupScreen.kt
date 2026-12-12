@@ -54,7 +54,7 @@ import com.rzplan.yh.ui.components.HbDialogTitle
 import com.rzplan.yh.ui.components.HbField
 import com.rzplan.yh.ui.components.HbGroup
 import com.rzplan.yh.ui.components.HbNavBar
-import com.rzplan.yh.ui.components.HbPickDialog
+import com.rzplan.yh.ui.components.HbPickSheet
 import com.rzplan.yh.ui.components.HbRow
 import com.rzplan.yh.ui.components.HbSwitch
 import com.rzplan.yh.ui.components.HbTip
@@ -468,7 +468,7 @@ private fun DailyLimitDialog(
     onPick: (Int) -> Unit
 ) {
     val values = listOf(2, 4, 8, 99)
-    HbPickDialog(
+    HbPickSheet(
         title = "每天最多自动备份",
         hint = "只在正常退出应用时触发，次数用完当天就不再传",
         options = values.map { if (it >= 99) "不限制" else "每天 $it 次" },

@@ -44,7 +44,7 @@ import com.rzplan.yh.data.backup.BackupPayload
 import com.rzplan.yh.ui.GlobalSettingsViewModel
 import com.rzplan.yh.ui.components.Hb
 import com.rzplan.yh.ui.components.HbNavBar
-import com.rzplan.yh.ui.components.HbPickDialog
+import com.rzplan.yh.ui.components.HbPickSheet
 import com.rzplan.yh.ui.components.HbTip
 
 /**
@@ -231,7 +231,7 @@ fun BackupFilesScreen(
 
     if (maxDialog) {
         val values = listOf(5, 10, 20, 0)
-        HbPickDialog(
+        HbPickSheet(
             title = "最多保留几份",
             hint = "网盘现有 ${ui.files.size} 份 · 每次备份完成后清理，只删最旧的",
             options = values.map { if (it == 0) "不限制" else "最多 $it 份" },

@@ -22,12 +22,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -463,15 +466,16 @@ fun HbDialogActions(content: @Composable RowScope.() -> Unit) {
         content = { content() }
     )
 }
+
 /**
- * 单选列表弹窗：标题 + 说明 + 一列 48dp 选项，选中项文字变蓝、右侧出现对勾。
+ * 单选底部弹层：标题 + 一句说明 + 一列 52dp 选项（左侧文字、右侧单选圆点），底部整宽「取消」。
  *
- * 参照 Material 单选项（radio/check list）的规范：选项纵向排列、始终有一项选中、
- * 行高 48dp、分隔线从文字起始处缩进，不用「一行一块背景」的按钮堆叠——
- * 那样一屏里会同时出现四种不同底色，看起来才乱。
+ * 取 Material 的 modal bottom sheet：四个以上选项、且需要一句解释时，它比居中弹窗更容易点到，
+ * 也不会像「一行一块灰底」那样满屏四种底色。抽屉把手用 36x4 灰条，面板圆角 26。
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HbPickDialog(
+fun HbPickSheet(
     title: String,
     hint: String?,
     options: List<String>,
@@ -479,48 +483,84 @@ fun HbPickDialog(
     onPick: (Int) -> Unit,
     onDismiss: () -> Unit
 ) {
-    HbDialog(onDismiss = onDismiss) {
-        HbDialogTitle(title)
-        if (hint != null) HbDialogHint(hint)
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-        Column(modifier = Modifier.fillMaxWidth()) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = Color.White,
+        scrimColor = Color(0x610A101E),
+        shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .padding(top = 10.dp, bottom = 12.dp)
+                    .width(36.dp)
+                    .height(4.dp)
+                    .background(Color(0xFFDCE2EE), CircleShape)
+            )
+        }
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 14.dp)) {
+            Text(
+                title,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
+                color = Hb.Text,
+                modifier = Modifier.padding(horizontal = 22.dp)
+            )
+            if (hint != null) {
+                Text(
+                    hint,
+                    fontSize = 11.5.sp,
+                    color = Hb.Sub,
+                    lineHeight = 18.sp,
+                    modifier = Modifier.padding(start = 22.dp, end = 22.dp, top = 6.dp, bottom = 10.dp)
+                )
+            }
+
             options.forEachIndexed { index, label ->
-                if (index != 0) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(1.dp)
-                            .background(Hb.Line)
-                    )
-                }
                 val isOn = index == selected
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
-                        .clickable { onPick(index) },
+                        .height(52.dp)
+                        .clickable { onPick(index) }
+                        .padding(horizontal = 22.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         label,
-                        fontSize = 14.sp,
+                        fontSize = 14.5.sp,
                         fontWeight = if (isOn) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (isOn) Hb.Blue else Hb.Text,
+                        color = Hb.Text,
                         modifier = Modifier.weight(1f)
                     )
-                    if (isOn) {
-                        Icon(
-                            Icons.Default.Check,
-                            contentDescription = null,
-                            tint = Hb.Blue,
-                            modifier = Modifier.size(19.dp)
-                        )
+                    Box(
+                        modifier = Modifier
+                            .size(20.dp)
+                            .border(2.dp, if (isOn) Hb.Blue else Color(0xFFCBD5E5), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (isOn) {
+                            Box(modifier = Modifier.size(10.dp).background(Hb.Blue, CircleShape))
+                        }
                     }
                 }
             }
-        }
 
-        Spacer(Modifier.height(14.dp))
-        HbButton(text = "取消", style = HbButtonStyle.Ghost, height = 44.dp, corner = 13.dp, onClick = onDismiss)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, top = 10.dp)
+                    .height(50.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Hb.FieldBg)
+                    .clickable(onClick = onDismiss),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("取消", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Hb.Text)
+            }
+        }
     }
 }
