@@ -40,6 +40,13 @@ data class BackupFileMeta(
     val sortKey: Long = parseSortKey(name)
 ) {
     companion object {
+        /** 展示与清理共用的排序：新→旧；文件名解析失败时退回服务器修改时间，两者都没有才排最后 */
+        fun sortNewestFirst(list: List<BackupFileMeta>): List<BackupFileMeta> = list.sortedWith(
+            compareByDescending<BackupFileMeta> { it.sortKey > 0 }
+                .thenByDescending { if (it.sortKey > 0) it.sortKey else it.lastModified }
+                .thenByDescending { it.name }
+        )
+
         fun parseSortKey(name: String): Long {
             // yh-backup-20261211-210412.json → 20261211210412
             val m = Regex("""(?:rzplan-yh|yh-backup)-(\d{8})-(\d{4,6})""").find(name) ?: return 0L

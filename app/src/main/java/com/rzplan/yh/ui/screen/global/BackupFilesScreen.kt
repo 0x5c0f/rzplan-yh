@@ -134,7 +134,7 @@ fun BackupFilesScreen(
                     align = TextAlign.Center
                 )
             } else {
-                HbTip("点一行恢复这份备份；「校验」只读比对，不改动任何数据；右侧「删除」只删这一份。")
+                HbTip("按备份时间从新到旧排列。点一行恢复这份备份；「校验」只读比对，不改动任何数据；右侧「删除」只删这一份。")
 
                 androidx.compose.material3.Surface(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),

@@ -187,7 +187,7 @@ class WebDavClient(
             }
             event = parser.next()
         }
-        return out.sortedByDescending { it.sortKey }
+        return BackupFileMeta.sortNewestFirst(out)
     }
 
     private fun parseHttpDate(raw: String): Long = runCatching {

@@ -190,7 +190,7 @@ class GlobalSettingsViewModel(app: Application) : AndroidViewModel(app) {
             val client = clientOrNull() ?: return@launch
             _backupUi.value = _backupUi.value.copy(busy = true, progress = "正在读取网盘…")
             try {
-                val list = client.list()
+                val list = BackupFileMeta.sortNewestFirst(client.list())
                 _backupUi.value = _backupUi.value.copy(busy = false, progress = null, files = list)
             } catch (e: Exception) {
                 _backupUi.value = _backupUi.value.copy(busy = false, progress = null, error = e.friendly())
