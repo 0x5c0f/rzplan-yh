@@ -18,9 +18,10 @@ data class BackupPayload(
     val createdAt: Long,
     val entries: List<EntryEntity>,
     val locations: List<LocationEntity>,
-    val weather: WeatherSettings,
-    val moduleOrder: List<String>,
-    val hiddenModules: List<String>
+    /** null = 文件里没这段（恢复时保留本机现状），空列表 = 明确要求清空 */
+    val weather: WeatherSettings?,
+    val moduleOrder: List<String>?,
+    val hiddenModules: List<String>?
 ) {
     companion object {
         const val SCHEMA = 1
@@ -96,15 +97,17 @@ object BackupCodec {
         }
         root.put("locations", locations)
 
+        p.weather?.let { w ->
         root.put(
             "weather", JSONObject()
-                .put("providerId", p.weather.providerId)
-                .put("key", p.weather.key)
-                .put("host", p.weather.host)
-                .put("fontScale", p.weather.fontScale.toDouble())
+                .put("providerId", w.providerId)
+                .put("key", w.key)
+                .put("host", w.host)
+                .put("fontScale", w.fontScale.toDouble())
         )
-        root.put("moduleOrder", JSONArray(p.moduleOrder))
-        root.put("hiddenModules", JSONArray(p.hiddenModules))
+        }
+        p.moduleOrder?.let { root.put("moduleOrder", JSONArray(it)) }
+        p.hiddenModules?.let { root.put("hiddenModules", JSONArray(it)) }
         return root.toString()
     }
 
@@ -146,13 +149,16 @@ object BackupCodec {
             )
         }
 
-        val w = root.optJSONObject("weather") ?: JSONObject()
-        val weather = WeatherSettings(
-            providerId = w.optString("providerId", "free"),
-            key = w.optString("key", ""),
-            host = w.optString("host", ""),
-            fontScale = w.optDouble("fontScale", 1.0).toFloat()
-        )
+        // 缺字段一律解析成 null：恢复时代表「文件没带这项，保留本机现状」，
+        // 否则一份旧文件就能把本机已有的和风 Key 冲成空串，而且再也找不回来
+        val weather = root.optJSONObject("weather")?.let { w ->
+            WeatherSettings(
+                providerId = w.optString("providerId", ""),
+                key = w.optString("key", ""),
+                host = w.optString("host", ""),
+                fontScale = w.optDouble("fontScale", 1.0).toFloat()
+            )
+        }
 
         return BackupPayload(
             schema = schema,
@@ -161,13 +167,12 @@ object BackupCodec {
             entries = entries,
             locations = locations,
             weather = weather,
-            moduleOrder = root.optJSONArray("moduleOrder").toStringList(),
-            hiddenModules = root.optJSONArray("hiddenModules").toStringList()
+            moduleOrder = root.optJSONArray("moduleOrder")?.toStringList(),
+            hiddenModules = root.optJSONArray("hiddenModules")?.toStringList()
         )
     }
 
-    private fun JSONArray?.toStringList(): List<String> {
-        if (this == null) return emptyList()
+    private fun JSONArray.toStringList(): List<String> {
         val out = mutableListOf<String>()
         for (i in 0 until length()) out += optString(i, "")
         return out.filter { it.isNotBlank() }

@@ -107,6 +107,24 @@ private fun AppRoot(viewModel: WeatherViewModel) {
 
     // 连点保护：快速点两次返回时，第二次直接吞掉，避免把工作台也弹出导航栈（导致整页空白）
     var lastBackAt by remember { mutableLongStateOf(0L) }
+    var lastNavAt by remember { mutableLongStateOf(0L) }
+
+    // 进入模块同样要节流：连点两次会压两层模块路由，返回一次只退到中间那层，
+    // 表现就是「回到首页只剩半截 / 空白」。launchSingleTop 兜住同一路由叠栈。
+    val openModule: (String) -> Unit = { id ->
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastNavAt > 400) {
+            lastNavAt = now
+            val route = when (id) {
+                "weather" -> ROUTE_WEATHER_MODULE
+                "account" -> ROUTE_ACCOUNT_MODULE
+                else -> null
+            }
+            if (route != null) {
+                navController.navigate(route) { launchSingleTop = true }
+            }
+        }
+    }
     val backToWorkspace: () -> Unit = {
         val now = android.os.SystemClock.elapsedRealtime()
         if (now - lastBackAt > 400) {
@@ -132,12 +150,7 @@ private fun AppRoot(viewModel: WeatherViewModel) {
             WorkspaceScreen(
                 modules = modules,
                 versionName = com.rzplan.yh.BuildConfig.VERSION_NAME,
-                onOpenModule = { id ->
-                    when (id) {
-                        "weather" -> navController.navigate(ROUTE_WEATHER_MODULE)
-                        "account" -> navController.navigate(ROUTE_ACCOUNT_MODULE)
-                    }
-                },
+                onOpenModule = openModule,
                 onOpenSettings = { navController.navigate(ROUTE_GLOBAL_SETTINGS) },
                 onLayoutChanged = { order, hidden -> settingsViewModel.saveLayout(order, hidden) }
             )

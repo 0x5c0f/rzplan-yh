@@ -40,6 +40,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -183,6 +184,11 @@ private fun FontScaleSlider(
     onValueChangeFinished: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    // pointerInput(Unit) 只跑一次，会把首次组合的 lambda 永久捕获；
+    // 这样松手时执行的是旧回调，把拖动前的字号又写了回去（表现为「松手回弹」）。
+    val currentOnChange by rememberUpdatedState(onValueChange)
+    val currentOnFinished by rememberUpdatedState(onValueChangeFinished)
+
     val range = 1f..1.6f
     val progress = ((value - range.start) / (range.endInclusive - range.start)).coerceIn(0f, 1f)
     var boxWidthPx by remember { mutableStateOf(0f) }
@@ -203,12 +209,12 @@ private fun FontScaleSlider(
                 }
                 detectDragGestures(
                     onDragStart = { offset ->
-                        onValueChange(fracToValue(offset.x, size.width.toFloat()))
+                        currentOnChange(fracToValue(offset.x, size.width.toFloat()))
                     },
-                    onDragEnd = { onValueChangeFinished() },
+                    onDragEnd = { currentOnFinished() },
                     onDrag = { change, _ ->
                         change.consume()
-                        onValueChange(fracToValue(change.position.x, size.width.toFloat()))
+                        currentOnChange(fracToValue(change.position.x, size.width.toFloat()))
                     }
                 )
             }

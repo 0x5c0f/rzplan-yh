@@ -13,8 +13,8 @@ android {
         applicationId = "com.rzplan.yh"
         minSdk = 26
         targetSdk = 35
-        versionCode = 55
-        versionName = "0.8.5-beta"
+        versionCode = 56
+        versionName = "0.9.0-beta"
         // 只保留中文资源，砍掉依赖库里几十种语言的无用翻译
         resourceConfigurations += listOf("zh", "zh-rCN")
     }

@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import com.rzplan.yh.data.backup.BackupIntervals
 import kotlinx.coroutines.flow.map
 
 private val Context.settingsDataStore by preferencesDataStore(name = "settings")
@@ -82,11 +83,15 @@ class SettingsStore(private val context: Context) {
         )
     }
 
-    suspend fun restoreWeather(s: WeatherSettings) = edit {
-        it[Weather.PROVIDER] = s.providerId
-        it[Weather.HEWEATHER_KEY] = s.key
-        it[Weather.HEWEATHER_HOST] = s.host
-        it[Weather.FONT_SCALE] = s.fontScale
+    /**
+     * 恢复天气配置：空白项一律「保留本机现状」。
+     * 备份文件里没有 Key 时不该把用户已存的和风 Key 洗掉——那是找不回来的东西。
+     */
+    suspend fun restoreWeather(s: WeatherSettings) = edit { p ->
+        if (s.providerId.isNotBlank()) p[Weather.PROVIDER] = s.providerId
+        if (s.key.isNotBlank() || p[Weather.HEWEATHER_KEY].isNullOrBlank()) p[Weather.HEWEATHER_KEY] = s.key
+        if (s.host.isNotBlank() || p[Weather.HEWEATHER_HOST].isNullOrBlank()) p[Weather.HEWEATHER_HOST] = s.host
+        if (s.fontScale > 0f) p[Weather.FONT_SCALE] = s.fontScale
     }
 
     /* ---------------- 首页模块 ---------------- */
@@ -106,7 +111,7 @@ class SettingsStore(private val context: Context) {
     /** 授权密码：仅存本机，不写入备份文件，也不在界面上回显 */
     val davPassword: Flow<String> = data.map { it[Backup.DAV_PASSWORD] ?: "" }
     val autoBackup: Flow<Boolean> = data.map { it[Backup.AUTO] ?: false }
-    val intervalHours: Flow<Int> = data.map { sanitizeInterval(it[Backup.INTERVAL_HOURS]) }
+    val intervalHours: Flow<Int> = data.map { BackupIntervals.sanitize(it[Backup.INTERVAL_HOURS]) }
     val maxFiles: Flow<Int> = data.map { it[Backup.MAX_FILES] ?: DEFAULT_MAX_FILES }
     val lastBackupAt: Flow<Long> = data.map { it[Backup.LAST_TIME]?.toLongOrNull() ?: 0L }
     val lastBackupSize: Flow<Long> = data.map { it[Backup.LAST_SIZE]?.toLongOrNull() ?: 0L }
@@ -118,7 +123,7 @@ class SettingsStore(private val context: Context) {
             user = p[Backup.DAV_USER] ?: "",
             hasPassword = !p[Backup.DAV_PASSWORD].isNullOrBlank(),
             auto = p[Backup.AUTO] ?: false,
-            intervalHours = sanitizeInterval(p[Backup.INTERVAL_HOURS]),
+            intervalHours = BackupIntervals.sanitize(p[Backup.INTERVAL_HOURS]),
             maxFiles = p[Backup.MAX_FILES] ?: DEFAULT_MAX_FILES,
             lastBackupAt = p[Backup.LAST_TIME]?.toLongOrNull() ?: 0L,
             lastBackupSize = p[Backup.LAST_SIZE]?.toLongOrNull() ?: 0L,
@@ -140,7 +145,7 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setAutoBackup(on: Boolean) = edit { it[Backup.AUTO] = on }
     /** 自动备份间隔：6 / 12 / 24 / 48 小时，其他值夹到 1～168 */
-    suspend fun setIntervalHours(h: Int) = edit { it[Backup.INTERVAL_HOURS] = h.coerceIn(1, 168) }
+    suspend fun setIntervalHours(h: Int) = edit { it[Backup.INTERVAL_HOURS] = BackupIntervals.sanitize(h) }
 
     suspend fun setNextBackupAt(atMillis: Long) = edit { it[Backup.NEXT_TIME] = atMillis.toString() }
 
@@ -160,14 +165,7 @@ class SettingsStore(private val context: Context) {
     companion object {
         /** 默认保留 10 份，够回溯近一个月的自动备份 */
         const val DEFAULT_MAX_FILES = 10
-        /** 默认每 12 小时自动备份一次 */
-        const val DEFAULT_INTERVAL_HOURS = 12
-        /** 可选间隔：6 小时 / 12 小时 / 1 天 / 7 天 */
-        val INTERVAL_CHOICES = intArrayOf(6, 12, 24, 168)
 
-        /** 老版本存过 48 之类的值，统一夹回可选集合，避免下拉里没有任何一项被选中 */
-        fun sanitizeInterval(raw: Int?): Int =
-            if (raw != null && INTERVAL_CHOICES.contains(raw)) raw else DEFAULT_INTERVAL_HOURS
     }
 
     private fun dayStamp(): String {

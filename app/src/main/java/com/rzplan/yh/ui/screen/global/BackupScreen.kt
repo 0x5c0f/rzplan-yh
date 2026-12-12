@@ -41,6 +41,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.rzplan.yh.data.backup.BackupIntervals
 import com.rzplan.yh.data.backup.BackupPayload
 import com.rzplan.yh.ui.GlobalSettingsViewModel
 import com.rzplan.yh.ui.components.Hb
@@ -159,7 +160,7 @@ fun BackupScreen(
                         Text(
                             if (ui.busy) "备份中，可以先去别的页面"
                             else if (ui.configured && ui.auto && ui.nextAt > 0) {
-                                "下次 ${formatTime(ui.nextAt)} · ${intervalLabel(ui.intervalHours)}"
+                                "下次 ${formatTime(ui.nextAt)} · ${BackupIntervals.label(ui.intervalHours)}"
                             } else if (ui.configured) {
                                 "${formatSize(ui.lastSize)} · ${hostLabel(ui.url)} · 共 ${ui.files.size} 份"
                             } else {
@@ -241,7 +242,7 @@ fun BackupScreen(
                     HbRow(
                         title = "备份间隔",
                         subtitle = "到点自动备份一次，失败下个间隔再试",
-                        value = intervalLabel(ui.intervalHours),
+                        value = BackupIntervals.label(ui.intervalHours),
                         divider = true,
                         onClick = { limitDialog = true }
                     )
@@ -469,22 +470,15 @@ private fun IntervalDialog(
     onDismiss: () -> Unit,
     onPick: (Int) -> Unit
 ) {
-    val values = com.rzplan.yh.data.SettingsStore.INTERVAL_CHOICES.toList()
+    val values = BackupIntervals.CHOICES.toList()
     HbPickSheet(
         title = "多久自动备份一次",
         hint = "到点由系统唤醒执行，应用没打开也会备份；账目改动不频繁的话 24 小时足够",
-        options = values.map { intervalLabel(it) },
+        options = values.map { BackupIntervals.label(it) },
         selected = values.indexOfFirst { it == current }.coerceAtLeast(0),
         onPick = { onPick(values[it]) },
         onDismiss = onDismiss
     )
-}
-
-/** 6 → 每 6 小时；24 → 每天；168 → 每 7 天 */
-internal fun intervalLabel(hours: Int): String = when {
-    hours == 24 -> "每天"
-    hours % 24 == 0 -> "每 ${hours / 24} 天"
-    else -> "每 $hours 小时"
 }
 
 @Composable

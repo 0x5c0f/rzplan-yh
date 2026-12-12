@@ -8,7 +8,11 @@ import android.content.Intent
 import android.os.Build
 import android.os.SystemClock
 import com.rzplan.yh.data.SettingsStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 
 /**
@@ -17,10 +21,14 @@ import kotlinx.coroutines.runBlocking
  * 用 AlarmManager 的一次性 `setAndAllowWhileIdle` 而不是 setInexactRepeating：
  * 后者在 Doze 下会被整体推迟到维护窗口，间隔变得不可预期；一次性闹钟每次执行完再排下一次，
  * 既能穿过 Doze，也不依赖应用进程是否还活着（进程被清掉照样会拉起 Receiver）。
+ *
+ * 对外只有 suspend 接口 + 一个 ensure()：不在主线程里 runBlocking 读 DataStore。
  */
 object AutoBackupScheduler {
 
     private const val REQUEST_CODE = 1001
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private fun pending(context: Context): PendingIntent {
         val intent = Intent(context, BackupAlarmReceiver::class.java)
@@ -30,14 +38,13 @@ object AutoBackupScheduler {
     }
 
     /** 按当前设置排下一次：开启就按间隔排，关闭就取消 */
-    fun sync(context: Context, enabled: Boolean, intervalHours: Int) {
+    suspend fun sync(context: Context, enabled: Boolean, intervalHours: Int) {
         if (enabled) schedule(context, intervalHours) else cancel(context)
     }
 
-    fun schedule(context: Context, intervalHours: Int) {
+    suspend fun schedule(context: Context, intervalHours: Int) {
         val am = context.getSystemService(AlarmManager::class.java) ?: return
-        val hours = SettingsStore.sanitizeInterval(intervalHours)
-        val span = hours * 60L * 60L * 1000L
+        val span = BackupIntervals.millis(intervalHours)
         val pi = pending(context)
         am.cancel(pi)
         // 用 ELAPSED_REALTIME_WAKEUP：时间是单调递增的，用户改系统时间、跨时区都不会把它推歪
@@ -49,32 +56,34 @@ object AutoBackupScheduler {
             am.set(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAt, pi)
         }
         // 界面上显示的是墙上时间，单独存一份
-        runCatching { runBlocking { SettingsStore(context).setNextBackupAt(System.currentTimeMillis() + span) } }
+        SettingsStore(context).setNextBackupAt(System.currentTimeMillis() + span)
     }
 
-    fun cancel(context: Context) {
+    suspend fun cancel(context: Context) {
         context.getSystemService(AlarmManager::class.java)?.cancel(pending(context))
-        runCatching { runBlocking { SettingsStore(context).setNextBackupAt(0L) } }
+        SettingsStore(context).setNextBackupAt(0L)
     }
 
     /**
-     * 应用每次启动时校准一次，解决两类「漏跑」：
+     * 应用每次启动时校准一次（不阻塞主线程），解决两类「漏跑」：
      * 1) 升级/被系统清过闹钟 —— 设置开着就重排；
-     * 2) 关机、离线、ROM 静默清理期间错过的间隔 —— 上次备份已经超期就先补一次，再按间隔排下一次。
+     * 2) 关机、离线、ROM 静默清理期间错过的间隔 —— 上次备份已超期就先补一次，再按间隔排下一次。
      * 这样即使某些国产 ROM 拦了闹钟，只要用户打开过应用，数据也会补上。
      */
     fun ensure(context: Context) {
-        runBlocking {
-            val store = SettingsStore(context)
-            val cfg = store.davConfig.first()
-            if (!cfg.auto || !cfg.configured) return@runBlocking
-            val now = System.currentTimeMillis()
-            val overdue = cfg.lastBackupAt > 0 &&
-                now - cfg.lastBackupAt >= cfg.intervalHours * 60L * 60L * 1000L
-            if (overdue) {
-                Thread { AutoBackupRunner.runNow(context) }.start()
+        val app = context.applicationContext
+        scope.launch {
+            try {
+                val store = SettingsStore(app)
+                val cfg = store.davConfig.first()
+                if (!cfg.auto || !cfg.configured) return@launch
+                val overdue = cfg.lastBackupAt > 0 &&
+                    System.currentTimeMillis() - cfg.lastBackupAt >= BackupIntervals.millis(cfg.intervalHours)
+                if (overdue) AutoBackupRunner.runNow(app)
+                schedule(app, cfg.intervalHours)
+            } catch (_: Exception) {
+                // 校准失败不影响用户使用，下次启动再试
             }
-            schedule(context, cfg.intervalHours)
         }
     }
 }
@@ -86,16 +95,18 @@ class BackupAlarmReceiver : BroadcastReceiver() {
         val pending = goAsync()
         Thread {
             try {
-                val store = SettingsStore(app)
-                val cfg = runBlocking { store.davConfig.first() }
-                if (!cfg.auto || !cfg.configured) {
-                    AutoBackupScheduler.cancel(app)
-                    return@Thread
+                runBlocking {
+                    val store = SettingsStore(app)
+                    val cfg = store.davConfig.first()
+                    if (!cfg.auto || !cfg.configured) {
+                        AutoBackupScheduler.cancel(app)
+                        return@runBlocking
+                    }
+                    AutoBackupScheduler.schedule(app, cfg.intervalHours)
+                    AutoBackupRunner.runNow(app)
                 }
-                AutoBackupScheduler.schedule(app, cfg.intervalHours)
-                AutoBackupRunner.runNow(app)
             } catch (_: Exception) {
-                // 静默：后台失败不打扰用户，下个间隔会再试
+                // 静默：后台失败不打扰用户，间隔到了会再试
             } finally {
                 pending.finish()
             }

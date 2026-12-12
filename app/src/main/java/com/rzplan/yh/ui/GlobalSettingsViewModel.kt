@@ -4,9 +4,9 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.rzplan.yh.data.AppDatabase
 import com.rzplan.yh.data.SettingsStore
 import com.rzplan.yh.data.backup.BackupFileMeta
+import com.rzplan.yh.data.backup.AutoBackupScheduler
 import com.rzplan.yh.data.backup.BackupRepository
 import com.rzplan.yh.data.backup.WebDavClient
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -84,7 +84,7 @@ class GlobalSettingsViewModel(app: Application) : AndroidViewModel(app) {
         val lastAt: Long = 0L,
         val lastSize: Long = 0L,
         val auto: Boolean = false,
-        val intervalHours: Int = SettingsStore.DEFAULT_INTERVAL_HOURS,
+        val intervalHours: Int = com.rzplan.yh.data.backup.BackupIntervals.DEFAULT_HOURS,
         /** 下一次自动备份（墙上时间，毫秒）；0 表示未排 */
         val nextAt: Long = 0L,
         /** 网盘最多保留几份，0 = 不限制 */
@@ -203,28 +203,20 @@ class GlobalSettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     /* ---------------- 校验（只读） ---------------- */
 
-    /** 本机当前的统计口径，和备份文件里的算法保持一致 */
-    private suspend fun localStats(): Triple<List<com.rzplan.yh.data.EntryEntity>, Long, Long> {
-        val entries = AppDatabase.getInstance(getApplication()).entryDao().allOnce()
-        val expense = entries.filter { it.type == "expense" }.sumOf { it.amountFen }
-        val income = entries.filter { it.type == "income" }.sumOf { it.amountFen }
-        return Triple(entries, expense, income)
-    }
-
+    /** 文件里的统计 vs 本机统计：只读比对，不写库 */
     private suspend fun compare(fileName: String, payload: com.rzplan.yh.data.backup.BackupPayload): VerifyResult {
-        val (entries, expense, income) = localStats()
-        val dbLocations = AppDatabase.getInstance(getApplication()).locationDao().allOnce().size
+        val now = repo.currentStats()
         return VerifyResult(
             fileName = fileName,
             appVersion = payload.appVersion,
             entries = payload.entries.size,
-            dbEntries = entries.size,
+            dbEntries = now.entryCount,
             expenseFen = payload.entries.filter { it.type == "expense" }.sumOf { it.amountFen },
-            dbExpenseFen = expense,
+            dbExpenseFen = now.expenseFen,
             incomeFen = payload.entries.filter { it.type == "income" }.sumOf { it.amountFen },
-            dbIncomeFen = income,
+            dbIncomeFen = now.incomeFen,
             locations = payload.locations.size,
-            dbLocations = dbLocations
+            dbLocations = now.locationCount
         )
     }
 
@@ -380,7 +372,7 @@ class GlobalSettingsViewModel(app: Application) : AndroidViewModel(app) {
     fun setAuto(on: Boolean) = viewModelScope.launch {
         settings.setAutoBackup(on)
         val h = settings.intervalHours.first()
-        com.rzplan.yh.data.backup.AutoBackupScheduler.sync(getApplication(), on, h)
+        AutoBackupScheduler.sync(getApplication(), on, h)
     }
     fun setMaxFiles(n: Int) {
         viewModelScope.launch { settings.setMaxFiles(n) }
@@ -390,7 +382,7 @@ class GlobalSettingsViewModel(app: Application) : AndroidViewModel(app) {
     fun setIntervalHours(h: Int) = viewModelScope.launch {
         settings.setIntervalHours(h)
         val auto = settings.autoBackup.first()
-        com.rzplan.yh.data.backup.AutoBackupScheduler.sync(getApplication(), auto, settings.intervalHours.first())
+        AutoBackupScheduler.sync(getApplication(), auto, settings.intervalHours.first())
     }
 
     fun clearToast() { _backupUi.value = _backupUi.value.copy(toast = null) }

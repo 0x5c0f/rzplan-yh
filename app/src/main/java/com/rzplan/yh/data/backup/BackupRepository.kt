@@ -17,6 +17,14 @@ import java.util.Locale
  *
  * UI 层只和它打交道，不直接碰 DAO / DataStore；WebDAV 传输交给 [WebDavClient]。
  */
+/** 库里的现状：账单条数、支出合计、收入合计、地点数（单位与备份文件一致，都是分） */
+data class DbStats(
+    val entryCount: Int,
+    val expenseFen: Long,
+    val incomeFen: Long,
+    val locationCount: Int
+)
+
 class BackupRepository(context: Context) {
 
     private val appContext = context.applicationContext
@@ -25,13 +33,21 @@ class BackupRepository(context: Context) {
 
     private val fileTs = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US)
 
-    /** 当前全量数据 + 可迁移配置 */
+    /**
+     * 当前全量数据 + 可迁移配置。
+     * 账单与地点放在同一个 Room 事务里读，配置项一次读全，尽量让快照落在同一时间点上
+     * （否则可能出现「账单是新的、布局是旧的」这种自相矛盾的备份）。
+     */
     suspend fun snapshot(): BackupPayload = withContext(Dispatchers.IO) {
+        val cfg = settings.davConfig.first() // 触发一次读取，避免 DataStore 首次初始化落在事务里
+        val (entries, locations) = db.withTransaction {
+            db.entryDao().allOnce() to db.locationDao().allOnce()
+        }
         BackupPayload(
             appVersion = BuildConfig.VERSION_NAME,
             createdAt = System.currentTimeMillis(),
-            entries = db.entryDao().allOnce(),
-            locations = db.locationDao().allOnce(),
+            entries = entries,
+            locations = locations,
             weather = settings.snapshotWeather(),
             moduleOrder = settings.moduleOrder.first(),
             hiddenModules = settings.hiddenModules.first().toList()
@@ -40,20 +56,58 @@ class BackupRepository(context: Context) {
 
     suspend fun snapshotJson(): String = BackupCodec.encode(snapshot())
 
+    /** 本机当前数据的一份统计快照，供「校验备份」和本机数据对比用（只读） */
+    suspend fun currentStats(): DbStats = withContext(Dispatchers.IO) {
+        val entries = db.entryDao().allOnce()
+        DbStats(
+            entryCount = entries.size,
+            expenseFen = entries.filter { it.type == "expense" }.sumOf { it.amountFen },
+            incomeFen = entries.filter { it.type == "income" }.sumOf { it.amountFen },
+            locationCount = db.locationDao().allOnce().size
+        )
+    }
+
     fun fileName(atMillis: Long = System.currentTimeMillis()): String =
         BackupPayload.DEFAULT_FILE_PREFIX + fileTs.format(Date(atMillis)) + BackupPayload.FILE_EXT
 
-    /** 恢复：整表替换 + 恢复配置，放在一个事务里，失败则不动现有数据 */
+    /**
+     * 恢复：库 + 配置一起换，任何一步失败都退回恢复前的样子。
+     *
+     * Room 事务管不到 DataStore，所以这里做的是「补偿式事务」：先存下旧数据，再依次写库、写配置；
+     * 中途抛异常就把两边都还原再抛给调用方。宁可什么都没变，也不留「账单已换、配置还是旧的」这种半截状态。
+     */
     suspend fun restore(payload: BackupPayload) = withContext(Dispatchers.IO) {
-        db.withTransaction {
-            db.entryDao().clearAll()
-            if (payload.entries.isNotEmpty()) db.entryDao().insertAll(payload.entries)
-            db.locationDao().clearAll()
-            if (payload.locations.isNotEmpty()) db.locationDao().insertAll(payload.locations)
+        val prevEntries = db.entryDao().allOnce()
+        val prevLocations = db.locationDao().allOnce()
+        val prevWeather = settings.snapshotWeather()
+        val prevOrder = settings.moduleOrder.first()
+        val prevHidden = settings.hiddenModules.first()
+
+        try {
+            db.withTransaction {
+                db.entryDao().clearAll()
+                if (payload.entries.isNotEmpty()) db.entryDao().insertAll(payload.entries)
+                db.locationDao().clearAll()
+                if (payload.locations.isNotEmpty()) db.locationDao().insertAll(payload.locations)
+            }
+            // 配置项按「文件里有才写」处理：null = 保留本机现状
+            payload.weather?.let { settings.restoreWeather(it) }
+            payload.moduleOrder?.let { if (it.isNotEmpty()) settings.setModuleOrder(it) }
+            payload.hiddenModules?.let { settings.setHiddenModules(it.toSet()) }
+        } catch (e: Exception) {
+            runCatching {
+                db.withTransaction {
+                    db.entryDao().clearAll()
+                    if (prevEntries.isNotEmpty()) db.entryDao().insertAll(prevEntries)
+                    db.locationDao().clearAll()
+                    if (prevLocations.isNotEmpty()) db.locationDao().insertAll(prevLocations)
+                }
+                settings.restoreWeather(prevWeather)
+                settings.setModuleOrder(prevOrder)
+                settings.setHiddenModules(prevHidden)
+            }
+            throw e
         }
-        settings.restoreWeather(payload.weather)
-        if (payload.moduleOrder.isNotEmpty()) settings.setModuleOrder(payload.moduleOrder)
-        settings.setHiddenModules(payload.hiddenModules.toSet())
     }
 
     suspend fun restoreFromJson(text: String) = restore(BackupCodec.decode(text))
@@ -78,11 +132,18 @@ class BackupRepository(context: Context) {
             ?: throw IllegalStateException("无法读取所选文件")
     }
 
+    /** 导出到本机：中途失败就把半截文件删掉，别留一个打不开的 .json 冒充备份 */
     suspend fun writeLocal(uri: android.net.Uri, text: String): Int = withContext(Dispatchers.IO) {
-        appContext.contentResolver.openOutputStream(uri)?.use { out ->
-            out.write(text.toByteArray(Charsets.UTF_8))
-            out.flush()
-            text.toByteArray(Charsets.UTF_8).size
-        } ?: throw IllegalStateException("无法写入所选文件")
+        val bytes = text.toByteArray(Charsets.UTF_8)
+        try {
+            appContext.contentResolver.openOutputStream(uri)?.use { out ->
+                out.write(bytes)
+                out.flush()
+            } ?: throw IllegalStateException("无法写入所选文件")
+            bytes.size
+        } catch (e: Exception) {
+            runCatching { appContext.contentResolver.delete(uri, null, null) }
+            throw e
+        }
     }
 }

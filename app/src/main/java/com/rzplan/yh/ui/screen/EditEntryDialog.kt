@@ -81,6 +81,10 @@ fun EditEntryDialog(
     // 内容区高度上限：留出顶部类型行与底部按钮的空间，超出就滚动，按钮不会被顶出窗口
     val contentMax = LocalConfiguration.current.screenHeightDp.dp * 0.52f
 
+    // 与「记一笔」同一套规则：金额必须能解析成大于 0 的数，否则不允许保存
+    val amountValue = amountText.toDoubleOrNull()
+    val canSave = amountValue != null && amountValue > 0
+
     fun build(): EntryEntity = entry.copy(
         type = type,
         amountFen = ((amountText.toDoubleOrNull() ?: 0.0) * 100).roundToLong(),
@@ -219,8 +223,15 @@ fun EditEntryDialog(
                     }
                     Spacer(Modifier.weight(1f))
                     TextButton(onClick = onDismiss) { Text("取消", color = TextSecondary) }
-                    TextButton(onClick = { onSave(build()) }) {
-                        Text("保存", color = BluePrimary, fontWeight = FontWeight.Bold)
+                    TextButton(
+                        onClick = { if (canSave) onSave(build()) },
+                        enabled = canSave
+                    ) {
+                        Text(
+                            "保存",
+                            color = if (canSave) BluePrimary else TextSecondary.copy(alpha = 0.5f),
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             }

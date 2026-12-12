@@ -99,10 +99,17 @@ class WebDavClient(
         }
     }
 
+    /**
+     * 上传：先传成 `<name>.part`，成功后再 MOVE 成正式文件名。
+     *
+     * 直接写最终文件名的话，中途断网会留下半截 JSON——它照样出现在备份列表里、
+     * 看着和正常备份没区别，真去恢复才发现是坏的。用临时名 + 改名让「文件存在」等于「内容完整」。
+     */
     suspend fun upload(name: String, content: String) = withContext(Dispatchers.IO) {
-        fun put(): Int {
+        val tmp = "$name.part"
+        fun put(target: String): Int {
             val request = Request.Builder()
-                .url(fileUrl(name))
+                .url(fileUrl(target))
                 .header("Authorization", auth)
                 .put(content.toRequestBody(jsonType))
                 .build()
@@ -112,13 +119,46 @@ class WebDavClient(
                 return resp.code
             }
         }
-        var code = put()
+        var code = put(tmp)
         if (code == 409 || code == 404) {
             // 备份目录还不存在（首次使用/被手动删掉），建好再传一次
             ensureDir()
-            code = put()
+            code = put(tmp)
         }
-        if (code !in 200..299) throw IOException("上传失败（HTTP $code）")
+        if (code !in 200..299) {
+            runCatching { delete(tmp) }
+            throw IOException("上传失败（HTTP $code）")
+        }
+        try {
+            move(tmp, name)
+        } catch (e: Exception) {
+            runCatching { delete(tmp) }
+            throw e
+        }
+    }
+
+    /** MOVE 改名；目标已存在且服务器拒绝覆盖时，删掉旧文件再试一次 */
+    private suspend fun move(from: String, to: String) {
+        fun requestMove(): Int {
+            val request = Request.Builder()
+                .url(fileUrl(from))
+                .header("Authorization", auth)
+                .header("Destination", fileUrl(to))
+                .header("Overwrite", "T")
+                .method("MOVE", null)
+                .build()
+            client.newCall(request).execute().use { resp ->
+                resp.body?.string()
+                return resp.code
+            }
+        }
+        var code = requestMove()
+        if (code == 412) {
+            // 有些网盘（含坚果云）不认 Overwrite，目标同名时返回 412
+            runCatching { delete(to) }
+            code = requestMove()
+        }
+        if (code !in 200..299) throw IOException("上传收尾失败（HTTP $code）")
     }
 
     suspend fun download(name: String): String = withContext(Dispatchers.IO) {
