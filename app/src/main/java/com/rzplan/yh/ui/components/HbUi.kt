@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -461,4 +462,65 @@ fun HbDialogActions(content: @Composable RowScope.() -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         content = { content() }
     )
+}
+/**
+ * 单选列表弹窗：标题 + 说明 + 一列 48dp 选项，选中项文字变蓝、右侧出现对勾。
+ *
+ * 参照 Material 单选项（radio/check list）的规范：选项纵向排列、始终有一项选中、
+ * 行高 48dp、分隔线从文字起始处缩进，不用「一行一块背景」的按钮堆叠——
+ * 那样一屏里会同时出现四种不同底色，看起来才乱。
+ */
+@Composable
+fun HbPickDialog(
+    title: String,
+    hint: String?,
+    options: List<String>,
+    selected: Int,
+    onPick: (Int) -> Unit,
+    onDismiss: () -> Unit
+) {
+    HbDialog(onDismiss = onDismiss) {
+        HbDialogTitle(title)
+        if (hint != null) HbDialogHint(hint)
+
+        Column(modifier = Modifier.fillMaxWidth()) {
+            options.forEachIndexed { index, label ->
+                if (index != 0) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(1.dp)
+                            .background(Hb.Line)
+                    )
+                }
+                val isOn = index == selected
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .clickable { onPick(index) },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        label,
+                        fontSize = 14.sp,
+                        fontWeight = if (isOn) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (isOn) Hb.Blue else Hb.Text,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (isOn) {
+                        Icon(
+                            Icons.Default.Check,
+                            contentDescription = null,
+                            tint = Hb.Blue,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(14.dp))
+        HbButton(text = "取消", style = HbButtonStyle.Ghost, height = 44.dp, corner = 13.dp, onClick = onDismiss)
+    }
 }

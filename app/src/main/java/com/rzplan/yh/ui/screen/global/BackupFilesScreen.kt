@@ -21,6 +21,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -43,6 +44,7 @@ import com.rzplan.yh.data.backup.BackupPayload
 import com.rzplan.yh.ui.GlobalSettingsViewModel
 import com.rzplan.yh.ui.components.Hb
 import com.rzplan.yh.ui.components.HbNavBar
+import com.rzplan.yh.ui.components.HbPickDialog
 import com.rzplan.yh.ui.components.HbTip
 
 /**
@@ -59,6 +61,7 @@ fun BackupFilesScreen(
     val context = LocalContext.current
     var restoreTarget by remember { mutableStateOf<BackupPayload?>(null) }
     var restoreSource by remember { mutableStateOf("") }
+    var maxDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(ui.toast) {
         ui.toast?.let {
@@ -77,7 +80,53 @@ fun BackupFilesScreen(
     Column(modifier = Modifier.fillMaxSize().background(Hb.Bg).statusBarsPadding().navigationBarsPadding()) {
         HbNavBar(title = "备份文件管理", onBack = onBack)
 
+        // 与备份与恢复页同一条进度槽：校验/读取都在本页就能看到反馈
+        Box(modifier = Modifier.fillMaxWidth().height(3.dp)) {
+            if (ui.busy) {
+                LinearProgressIndicator(
+                    modifier = Modifier.fillMaxSize(),
+                    color = Hb.Blue,
+                    trackColor = Color(0xFFE3E9F5)
+                )
+            }
+        }
+
         Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            androidx.compose.material3.Surface(
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 13.dp),
+                shape = RoundedCornerShape(20.dp),
+                color = Color.White,
+                shadowElevation = 2.dp
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { maxDialog = true }
+                        .padding(horizontal = 16.dp, vertical = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "最多保留",
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Hb.Text
+                        )
+                        Text(
+                            "现有 ${ui.files.size} 份 · 超出后自动删最旧的一份",
+                            fontSize = 11.5.sp,
+                            color = Hb.Sub,
+                            modifier = Modifier.padding(top = 2.dp)
+                        )
+                    }
+                    Text(
+                        if (ui.maxFiles <= 0) "不限制" else "${ui.maxFiles} 份",
+                        fontSize = 13.sp,
+                        color = Hb.Sub
+                    )
+                }
+            }
+
             if (ui.files.isEmpty()) {
                 HbTip(
                     if (ui.busy) "正在读取网盘…" else "网盘里还没有备份文件。回到上一页点「立即备份」。",
@@ -142,20 +191,23 @@ fun BackupFilesScreen(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
+                                    val verifyingThis = ui.verifying == f.name
                                     Text(
-                                        "${if (f.sortKey > 0) nameToTime(f.name) else formatTime(f.lastModified)} · ${formatSize(f.sizeBytes)}",
+                                        if (verifyingThis) "正在校验…"
+                                        else "${if (f.sortKey > 0) nameToTime(f.name) else formatTime(f.lastModified)} · ${formatSize(f.sizeBytes)}",
                                         fontSize = 11.sp,
-                                        color = Hb.Sub,
+                                        color = if (verifyingThis) Hb.Blue else Hb.Sub,
                                         modifier = Modifier.padding(top = 3.dp)
                                     )
                                 }
+                                val verifyingThis = ui.verifying == f.name
                                 Text(
-                                    "校验",
+                                    if (verifyingThis) "校验中" else "校验",
                                     fontSize = 11.5.sp,
-                                    color = Hb.Blue,
+                                    color = if (verifyingThis) Hb.Sub else Hb.Blue,
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(8.dp))
-                                        .clickable { viewModel.verifyRemoteFile(f.name) }
+                                        .clickable(enabled = !ui.busy) { viewModel.verifyRemoteFile(f.name) }
                                         .padding(horizontal = 8.dp, vertical = 6.dp)
                                 )
                                 Text(
@@ -175,6 +227,21 @@ fun BackupFilesScreen(
                 HbTip("文件名按备份时间命名，同一秒不会重名。保留份数在上一页「最多保留」里设，超出会自动删最旧的。")
             }
         }
+    }
+
+    if (maxDialog) {
+        val values = listOf(5, 10, 20, 0)
+        HbPickDialog(
+            title = "最多保留几份",
+            hint = "网盘现有 ${ui.files.size} 份 · 每次备份完成后清理，只删最旧的",
+            options = values.map { if (it == 0) "不限制" else "最多 $it 份" },
+            selected = values.indexOfFirst { it == ui.maxFiles }.coerceAtLeast(0),
+            onPick = {
+                maxDialog = false
+                viewModel.setMaxFiles(values[it])
+            },
+            onDismiss = { maxDialog = false }
+        )
     }
 
     verifyResult?.let { r ->

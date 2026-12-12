@@ -54,6 +54,7 @@ import com.rzplan.yh.ui.components.HbDialogTitle
 import com.rzplan.yh.ui.components.HbField
 import com.rzplan.yh.ui.components.HbGroup
 import com.rzplan.yh.ui.components.HbNavBar
+import com.rzplan.yh.ui.components.HbPickDialog
 import com.rzplan.yh.ui.components.HbRow
 import com.rzplan.yh.ui.components.HbSwitch
 import com.rzplan.yh.ui.components.HbTip
@@ -77,7 +78,6 @@ fun BackupScreen(
 
     var davDialog by remember { mutableStateOf(false) }
     var limitDialog by remember { mutableStateOf(false) }
-    var maxDialog by remember { mutableStateOf(false) }
     var restoreTarget by remember { mutableStateOf<BackupPayload?>(null) }
     var restoreSource by remember { mutableStateOf("") }
 
@@ -216,13 +216,6 @@ fun BackupScreen(
                         } else davDialog = true
                     }
                 )
-                HbRow(
-                    title = "最多保留",
-                    subtitle = "超出后自动删最旧的一份",
-                    value = if (ui.maxFiles <= 0) "不限制" else "${ui.maxFiles} 份",
-                    divider = true,
-                    onClick = { if (ui.configured) maxDialog = true else davDialog = true }
-                )
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -294,17 +287,6 @@ fun BackupScreen(
             onPick = {
                 limitDialog = false
                 viewModel.setDailyLimit(it)
-            }
-        )
-    }
-
-    if (maxDialog) {
-        MaxFilesDialog(
-            current = ui.maxFiles,
-            onDismiss = { maxDialog = false },
-            onPick = {
-                maxDialog = false
-                viewModel.setMaxFiles(it)
             }
         )
     }
@@ -480,67 +462,20 @@ internal fun VerifyResultDialog(
 }
 
 @Composable
-private fun MaxFilesDialog(
-    current: Int,
-    onDismiss: () -> Unit,
-    onPick: (Int) -> Unit
-) {
-    HbDialog(onDismiss = onDismiss) {
-        HbDialogTitle("网盘最多保留几份")
-        HbDialogHint("每次备份完成后自动清理，只删最旧的，当前这一份永远保留")
-        listOf(5, 10, 20, 0).forEach { n ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable { onPick(n) }
-                    .background(if (n == current) Hb.FieldBg else Color.Transparent)
-                    .padding(horizontal = 12.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    if (n == 0) "不限制" else "最多 $n 份",
-                    fontSize = 14.sp,
-                    color = if (n == current) Hb.Blue else Hb.Text,
-                    fontWeight = if (n == current) FontWeight.SemiBold else FontWeight.Normal
-                )
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        HbButton(text = "关闭", style = HbButtonStyle.Ghost, height = 44.dp, corner = 13.dp, onClick = onDismiss)
-    }
-}
-
-@Composable
 private fun DailyLimitDialog(
     current: Int,
     onDismiss: () -> Unit,
     onPick: (Int) -> Unit
 ) {
-    HbDialog(onDismiss = onDismiss) {
-        HbDialogTitle("每天最多自动备份")
-        HbDialogHint("自动备份只在正常退出应用时触发，次数用完当天就不再传")
-        listOf(2, 4, 8, 99).forEach { n ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable { onPick(n) }
-                    .background(if (n == current) Hb.FieldBg else Color.Transparent)
-                    .padding(horizontal = 12.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    if (n >= 99) "不限制" else "每天 $n 次",
-                    fontSize = 14.sp,
-                    color = if (n == current) Hb.Blue else Hb.Text,
-                    fontWeight = if (n == current) FontWeight.SemiBold else FontWeight.Normal
-                )
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        HbButton(text = "关闭", style = HbButtonStyle.Ghost, height = 44.dp, corner = 13.dp, onClick = onDismiss)
-    }
+    val values = listOf(2, 4, 8, 99)
+    HbPickDialog(
+        title = "每天最多自动备份",
+        hint = "只在正常退出应用时触发，次数用完当天就不再传",
+        options = values.map { if (it >= 99) "不限制" else "每天 $it 次" },
+        selected = values.indexOfFirst { it == current }.coerceAtLeast(0),
+        onPick = { onPick(values[it]) },
+        onDismiss = onDismiss
+    )
 }
 
 @Composable

@@ -77,6 +77,8 @@ class GlobalSettingsViewModel(app: Application) : AndroidViewModel(app) {
     data class BackupUi(
         val busy: Boolean = false,
         val progress: String? = null,
+        /** 正在校验的那份文件名，列表行据此就地显示「校验中」 */
+        val verifying: String? = null,
         val files: List<BackupFileMeta> = emptyList(),
         val configured: Boolean = false,
         val lastAt: Long = 0L,
@@ -235,13 +237,17 @@ class GlobalSettingsViewModel(app: Application) : AndroidViewModel(app) {
                 _backupUi.value = _backupUi.value.copy(error = "还没有配置 WebDAV 网盘")
                 return@launch
             }
-            _backupUi.value = _backupUi.value.copy(busy = true, progress = "正在解析 $name…", error = null)
+            _backupUi.value = _backupUi.value.copy(
+                busy = true, verifying = name, progress = "正在校验 $name…", error = null
+            )
             try {
                 val payload = com.rzplan.yh.data.backup.BackupCodec.decode(client.download(name))
                 _verify.value = compare(name, payload)
-                _backupUi.value = _backupUi.value.copy(busy = false, progress = null)
+                _backupUi.value = _backupUi.value.copy(busy = false, verifying = null, progress = null)
             } catch (e: Exception) {
-                _backupUi.value = _backupUi.value.copy(busy = false, progress = null, error = e.friendly())
+                _backupUi.value = _backupUi.value.copy(
+                    busy = false, verifying = null, progress = null, error = e.friendly()
+                )
             }
         }
     }
@@ -255,7 +261,7 @@ class GlobalSettingsViewModel(app: Application) : AndroidViewModel(app) {
                 _backupUi.value = _backupUi.value.copy(error = "还没有配置 WebDAV 网盘")
                 return@launch
             }
-            _backupUi.value = _backupUi.value.copy(busy = true, progress = "正在读取最近一份备份…", error = null)
+            _backupUi.value = _backupUi.value.copy(busy = true, verifying = null, progress = "正在读取最近一份备份…", error = null)
             try {
                 val newest = client.list().firstOrNull()
                 if (newest == null) {
@@ -283,7 +289,7 @@ class GlobalSettingsViewModel(app: Application) : AndroidViewModel(app) {
                 _backupUi.value = _backupUi.value.copy(error = "还没有配置 WebDAV 网盘")
                 return@launch
             }
-            _backupUi.value = _backupUi.value.copy(busy = true, progress = "正在打包数据…", error = null)
+            _backupUi.value = _backupUi.value.copy(busy = true, verifying = null, progress = "正在打包数据…", error = null)
             try {
                 val json = repo.snapshotJson()
                 val name = repo.fileName()
