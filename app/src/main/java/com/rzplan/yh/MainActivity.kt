@@ -33,6 +33,9 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -44,7 +47,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import com.rzplan.yh.data.backup.AutoBackupRunner
+import com.rzplan.yh.data.backup.AutoBackupScheduler
 import com.rzplan.yh.ui.AccountViewModel
 import com.rzplan.yh.ui.GlobalSettingsViewModel
 import com.rzplan.yh.ui.WeatherViewModel
@@ -66,15 +69,11 @@ import com.rzplan.yh.ui.theme.YhTheme
 import com.rzplan.yh.ui.theme.scaledTypography
 
 class MainActivity : ComponentActivity() {
-    override fun onStop() {
-        super.onStop()
-        // 「正常退出应用时备份一次」：只有真正结束（返回键退出/系统回收前台）才算，切后台不算
-        if (isFinishing) AutoBackupRunner.maybeRun(this)
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // 自动备份由 AlarmManager 定时驱动；这里只负责校准（升级、被系统清过之后补排）
+        AutoBackupScheduler.ensure(this)
         setContent {
             val viewModel: WeatherViewModel = viewModel()
             YhTheme {
@@ -106,6 +105,24 @@ private fun AppRoot(viewModel: WeatherViewModel) {
     val navController = rememberNavController()
     val settingsViewModel: GlobalSettingsViewModel = viewModel()
 
+    // 连点保护：快速点两次返回时，第二次直接吞掉，避免把工作台也弹出导航栈（导致整页空白）
+    var lastBackAt by remember { mutableLongStateOf(0L) }
+    val backToWorkspace: () -> Unit = {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastBackAt > 400) {
+            lastBackAt = now
+            if (navController.currentDestination?.route != ROUTE_WORKSPACE) {
+                val popped = navController.popBackStack(ROUTE_WORKSPACE, inclusive = false)
+                if (!popped) {
+                    navController.navigate(ROUTE_WORKSPACE) {
+                        popUpTo(navController.graph.id) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                }
+            }
+        }
+    }
+
     NavHost(
         navController = navController,
         startDestination = ROUTE_WORKSPACE
@@ -126,10 +143,10 @@ private fun AppRoot(viewModel: WeatherViewModel) {
             )
         }
         composable(ROUTE_WEATHER_MODULE) {
-            WeatherModule(viewModel = viewModel, onBack = { navController.popBackStack() })
+            WeatherModule(viewModel = viewModel, onBack = backToWorkspace)
         }
         composable(ROUTE_ACCOUNT_MODULE) {
-            AccountModule(onBack = { navController.popBackStack() })
+            AccountModule(onBack = backToWorkspace)
         }
         composable(ROUTE_GLOBAL_SETTINGS) {
             val modules by settingsViewModel.orderedModules.collectAsState()
@@ -139,23 +156,23 @@ private fun AppRoot(viewModel: WeatherViewModel) {
                 backupConfigured = backup.configured,
                 lastBackupText = if (backup.lastAt > 0) formatBackupTime(backup.lastAt) else "",
                 versionName = com.rzplan.yh.BuildConfig.VERSION_NAME,
-                onBack = { navController.popBackStack() },
+                onBack = backToWorkspace,
                 onOpenHomeLayout = { navController.navigate(ROUTE_HOME_LAYOUT) },
                 onOpenBackup = { navController.navigate(ROUTE_BACKUP) }
             )
         }
         composable(ROUTE_HOME_LAYOUT) {
-            HomeLayoutScreen(viewModel = settingsViewModel, onBack = { navController.popBackStack() })
+            HomeLayoutScreen(viewModel = settingsViewModel, onBack = backToWorkspace)
         }
         composable(ROUTE_BACKUP) {
             BackupScreen(
                 viewModel = settingsViewModel,
-                onBack = { navController.popBackStack() },
+                onBack = backToWorkspace,
                 onOpenFiles = { navController.navigate(ROUTE_BACKUP_FILES) }
             )
         }
         composable(ROUTE_BACKUP_FILES) {
-            BackupFilesScreen(viewModel = settingsViewModel, onBack = { navController.popBackStack() })
+            BackupFilesScreen(viewModel = settingsViewModel, onBack = backToWorkspace)
         }
     }
 }

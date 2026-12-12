@@ -223,7 +223,7 @@ fun BackupScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text("自动备份", fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = Hb.Text)
                         Text(
-                            "正常退出应用时备份一次",
+                            "按设定间隔在后台自动备份",
                             fontSize = 11.5.sp,
                             color = Hb.Sub,
                             modifier = Modifier.padding(top = 2.dp)
@@ -237,9 +237,9 @@ fun BackupScreen(
                 }
                 if (ui.auto && ui.configured) {
                     HbRow(
-                        title = "每天最多",
-                        subtitle = "超出后当天不再自动备份，省流量",
-                        value = if (ui.dailyLimit >= 99) "不限制" else "${ui.dailyLimit} 次",
+                        title = "备份间隔",
+                        subtitle = "到点自动备份一次，失败下个间隔再试",
+                        value = intervalLabel(ui.intervalHours),
                         divider = true,
                         onClick = { limitDialog = true }
                     )
@@ -281,12 +281,12 @@ fun BackupScreen(
     }
 
     if (limitDialog) {
-        DailyLimitDialog(
-            current = ui.dailyLimit,
+        IntervalDialog(
+            current = ui.intervalHours,
             onDismiss = { limitDialog = false },
             onPick = {
                 limitDialog = false
-                viewModel.setDailyLimit(it)
+                viewModel.setIntervalHours(it)
             }
         )
     }
@@ -462,20 +462,28 @@ internal fun VerifyResultDialog(
 }
 
 @Composable
-private fun DailyLimitDialog(
+private fun IntervalDialog(
     current: Int,
     onDismiss: () -> Unit,
     onPick: (Int) -> Unit
 ) {
-    val values = listOf(2, 4, 8, 99)
+    val values = listOf(6, 12, 24, 48)
     HbPickSheet(
-        title = "每天最多自动备份",
-        hint = "只在正常退出应用时触发，次数用完当天就不再传",
-        options = values.map { if (it >= 99) "不限制" else "每天 $it 次" },
+        title = "多久自动备份一次",
+        hint = "到点由系统唤醒执行，应用没打开也会备份；账目改动不频繁的话 24 小时足够",
+        options = values.map { intervalLabel(it) },
         selected = values.indexOfFirst { it == current }.coerceAtLeast(0),
         onPick = { onPick(values[it]) },
         onDismiss = onDismiss
     )
+}
+
+/** 6 → 每 6 小时；24 → 每天；48 → 每 2 天 */
+private fun intervalLabel(hours: Int): String = when {
+    hours == 24 -> "每天"
+    hours == 48 -> "每 2 天"
+    hours % 24 == 0 -> "每 ${hours / 24} 天"
+    else -> "每 $hours 小时"
 }
 
 @Composable

@@ -84,7 +84,7 @@ class GlobalSettingsViewModel(app: Application) : AndroidViewModel(app) {
         val lastAt: Long = 0L,
         val lastSize: Long = 0L,
         val auto: Boolean = false,
-        val dailyLimit: Int = 4,
+        val intervalHours: Int = SettingsStore.DEFAULT_INTERVAL_HOURS,
         /** 网盘最多保留几份，0 = 不限制 */
         val maxFiles: Int = SettingsStore.DEFAULT_MAX_FILES,
         val url: String = "",
@@ -125,7 +125,7 @@ class GlobalSettingsViewModel(app: Application) : AndroidViewModel(app) {
                     user = c.user,
                     hasPassword = c.hasPassword,
                     auto = c.auto,
-                    dailyLimit = c.dailyLimit,
+                    intervalHours = c.intervalHours,
                     maxFiles = c.maxFiles,
                     lastAt = c.lastBackupAt,
                     lastSize = c.lastBackupSize
@@ -374,12 +374,21 @@ class GlobalSettingsViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun setAuto(on: Boolean) = viewModelScope.launch { settings.setAutoBackup(on) }
+    fun setAuto(on: Boolean) = viewModelScope.launch {
+        settings.setAutoBackup(on)
+        val h = settings.intervalHours.first()
+        com.rzplan.yh.data.backup.AutoBackupScheduler.sync(getApplication(), on, h)
+    }
     fun setMaxFiles(n: Int) {
         viewModelScope.launch { settings.setMaxFiles(n) }
     }
 
-    fun setDailyLimit(n: Int) = viewModelScope.launch { settings.setDailyLimit(n) }
+    /** 改间隔：开着自动备份时立刻按新间隔重排下一次 */
+    fun setIntervalHours(h: Int) = viewModelScope.launch {
+        settings.setIntervalHours(h)
+        val auto = settings.autoBackup.first()
+        com.rzplan.yh.data.backup.AutoBackupScheduler.sync(getApplication(), auto, settings.intervalHours.first())
+    }
 
     fun clearToast() { _backupUi.value = _backupUi.value.copy(toast = null) }
     fun clearError() { _backupUi.value = _backupUi.value.copy(error = null) }

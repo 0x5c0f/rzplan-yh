@@ -44,7 +44,10 @@ class SettingsStore(private val context: Context) {
         val DAV_USER = stringPreferencesKey("dav_user")
         val DAV_PASSWORD = stringPreferencesKey("dav_password")
         val AUTO = booleanPreferencesKey("dav_auto")
-        val DAILY_LIMIT = intPreferencesKey("dav_daily_limit")
+        /** 自动备份间隔（小时） */
+        val INTERVAL_HOURS = intPreferencesKey("dav_interval_hours")
+        /** 下一次自动备份的时间点（毫秒），用于界面显示「下次备份」 */
+        val NEXT_TIME = stringPreferencesKey("dav_next_time")
         /** 网盘里最多保留几份，0 表示不限制 */
         val MAX_FILES = intPreferencesKey("dav_max_files")
         val LAST_TIME = stringPreferencesKey("dav_last_time")
@@ -103,7 +106,7 @@ class SettingsStore(private val context: Context) {
     /** 授权密码：仅存本机，不写入备份文件，也不在界面上回显 */
     val davPassword: Flow<String> = data.map { it[Backup.DAV_PASSWORD] ?: "" }
     val autoBackup: Flow<Boolean> = data.map { it[Backup.AUTO] ?: false }
-    val dailyLimit: Flow<Int> = data.map { it[Backup.DAILY_LIMIT] ?: 4 }
+    val intervalHours: Flow<Int> = data.map { it[Backup.INTERVAL_HOURS] ?: DEFAULT_INTERVAL_HOURS }
     val maxFiles: Flow<Int> = data.map { it[Backup.MAX_FILES] ?: DEFAULT_MAX_FILES }
     val lastBackupAt: Flow<Long> = data.map { it[Backup.LAST_TIME]?.toLongOrNull() ?: 0L }
     val lastBackupSize: Flow<Long> = data.map { it[Backup.LAST_SIZE]?.toLongOrNull() ?: 0L }
@@ -115,7 +118,7 @@ class SettingsStore(private val context: Context) {
             user = p[Backup.DAV_USER] ?: "",
             hasPassword = !p[Backup.DAV_PASSWORD].isNullOrBlank(),
             auto = p[Backup.AUTO] ?: false,
-            dailyLimit = p[Backup.DAILY_LIMIT] ?: 4,
+            intervalHours = p[Backup.INTERVAL_HOURS] ?: DEFAULT_INTERVAL_HOURS,
             maxFiles = p[Backup.MAX_FILES] ?: DEFAULT_MAX_FILES,
             lastBackupAt = p[Backup.LAST_TIME]?.toLongOrNull() ?: 0L,
             lastBackupSize = p[Backup.LAST_SIZE]?.toLongOrNull() ?: 0L
@@ -135,28 +138,16 @@ class SettingsStore(private val context: Context) {
     }
 
     suspend fun setAutoBackup(on: Boolean) = edit { it[Backup.AUTO] = on }
-    suspend fun setDailyLimit(n: Int) = edit { it[Backup.DAILY_LIMIT] = n.coerceIn(1, 99) }
+    /** 自动备份间隔：6 / 12 / 24 / 48 小时，其他值夹到 1～168 */
+    suspend fun setIntervalHours(h: Int) = edit { it[Backup.INTERVAL_HOURS] = h.coerceIn(1, 168) }
+
+    suspend fun setNextBackupAt(atMillis: Long) = edit { it[Backup.NEXT_TIME] = atMillis.toString() }
 
     /** 最多保留份数：0 = 不限制，其余限制在 1～99 */
     suspend fun setMaxFiles(n: Int) = edit { it[Backup.MAX_FILES] = if (n <= 0) 0 else n.coerceIn(1, 99) }
     suspend fun markBackupDone(sizeBytes: Long, atMillis: Long = System.currentTimeMillis()) = edit {
         it[Backup.LAST_TIME] = atMillis.toString()
         it[Backup.LAST_SIZE] = sizeBytes.toString()
-    }
-
-    /** 当天已自动备份次数（跨天自动归零） */
-    suspend fun todayAutoCount(): Int {
-        val p = data.first()
-        return if (p[Backup.TODAY_DATE] == dayStamp()) p[Backup.TODAY_COUNT] ?: 0 else 0
-    }
-
-    suspend fun bumpAutoCount() {
-        val today = dayStamp()
-        context.settingsDataStore.edit {
-            val cur = if (it[Backup.TODAY_DATE] == today) it[Backup.TODAY_COUNT] ?: 0 else 0
-            it[Backup.TODAY_DATE] = today
-            it[Backup.TODAY_COUNT] = cur + 1
-        }
     }
 
     /* ---------------- 内部 ---------------- */
@@ -168,6 +159,8 @@ class SettingsStore(private val context: Context) {
     companion object {
         /** 默认保留 10 份，够回溯近一个月的自动备份 */
         const val DEFAULT_MAX_FILES = 10
+        /** 默认每 12 小时自动备份一次 */
+        const val DEFAULT_INTERVAL_HOURS = 12
     }
 
     private fun dayStamp(): String {
@@ -185,7 +178,7 @@ data class DavConfig(
     val user: String,
     val hasPassword: Boolean,
     val auto: Boolean,
-    val dailyLimit: Int,
+    val intervalHours: Int,
     val maxFiles: Int,
     val lastBackupAt: Long,
     val lastBackupSize: Long

@@ -2,28 +2,24 @@ package com.rzplan.yh.data.backup
 
 import android.content.Context
 import com.rzplan.yh.data.SettingsStore
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 
 /**
- * 「正常退出应用时自动备份一次」。
+ * 自动备份的实际执行体：读配置 → 打包 → 上传 → 按上限清理。
  *
- * 不做定时任务：Android 后台限制下定时唤醒不可靠，反而更容易被用户当成偷跑流量。
- * 次数由「每天最多 N 次」控制，失败静默——自动备份不该弹窗打扰。
+ * 由 AlarmManager 的定时闹钟（BackupAlarmReceiver）驱动，不再依赖「应用退出」这个信号——
+ * 各 ROM 对进程退出的判定差异很大，靠它触发基本靠运气。失败静默，下个间隔会再试。
  */
 object AutoBackupRunner {
 
-    fun maybeRun(context: Context) {
+    fun runNow(context: Context) {
         val app = context.applicationContext
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+        runBlocking {
             try {
                 val settings = SettingsStore(app)
                 val cfg = settings.davConfig.first()
-                if (!cfg.configured || !cfg.auto) return@launch
-                if (settings.todayAutoCount() >= cfg.dailyLimit) return@launch
+                if (!cfg.configured || !cfg.auto) return@runBlocking
 
                 val password = settings.davPassword.first()
                 val repo = BackupRepository(app)
@@ -33,9 +29,8 @@ object AutoBackupRunner {
                 settings.markBackupDone(json.toByteArray(Charsets.UTF_8).size.toLong())
                 // 顺手按「最多保留」清理，避免自动备份把网盘堆满
                 runCatching { repo.prune(client, cfg.maxFiles) }
-                settings.bumpAutoCount()
             } catch (_: Exception) {
-                // 自动备份失败不打扰用户，下次退出还会再试
+                // 自动备份失败不打扰用户
             }
         }
     }
