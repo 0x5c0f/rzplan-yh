@@ -1,6 +1,7 @@
 package com.rzplan.yh.ui.components
 
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -29,11 +31,15 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -359,45 +365,49 @@ fun HbTip(
 fun HbField(
     value: String,
     onValueChange: (String) -> Unit,
-    placeholder: String,
-    leading: (@Composable () -> Unit)? = null,
+    label: String,
     isPassword: Boolean = false,
     keyboardType: androidx.compose.ui.text.input.KeyboardType = androidx.compose.ui.text.input.KeyboardType.Text
 ) {
-    val transformation = if (isPassword) {
-        androidx.compose.ui.text.input.PasswordVisualTransformation()
-    } else androidx.compose.ui.text.input.VisualTransformation.None
-    Row(
+    var focused by remember { mutableStateOf(false) }
+    val floated = focused || value.isNotEmpty()
+    val labelSize by animateFloatAsState(if (floated) 10.5f else 13f, tween(140), label = "labelSize")
+    val labelTop by animateDpAsState(if (floated) 7.dp else 19.dp, tween(140), label = "labelTop")
+
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(46.dp)
-            .background(Hb.FieldBg, RoundedCornerShape(13.dp))
-            .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .height(56.dp)
+            .clip(RoundedCornerShape(13.dp))
+            .background(Hb.FieldBg)
+            .border(
+                width = 1.dp,
+                color = if (focused) Hb.Blue.copy(alpha = 0.55f) else Color.Transparent,
+                shape = RoundedCornerShape(13.dp)
+            )
+            .onFocusChanged { focused = it.isFocused }
     ) {
-        if (leading != null) {
-            Box(modifier = Modifier.widthIn(min = 22.dp), contentAlignment = Alignment.CenterStart) { leading() }
-        }
         androidx.compose.foundation.text.BasicTextField(
             value = value,
             onValueChange = onValueChange,
             singleLine = true,
-            textStyle = androidx.compose.ui.text.TextStyle(
-                fontSize = 13.sp,
-                color = Hb.Text
-            ),
+            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.sp, color = Hb.Text),
             cursorBrush = androidx.compose.ui.graphics.SolidColor(Hb.Blue),
-            visualTransformation = transformation,
+            visualTransformation = if (isPassword) {
+                androidx.compose.ui.text.input.PasswordVisualTransformation()
+            } else androidx.compose.ui.text.input.VisualTransformation.None,
             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = keyboardType),
-            decorationBox = { inner ->
-                Box(contentAlignment = Alignment.CenterStart) {
-                    if (value.isEmpty()) {
-                        Text(placeholder, fontSize = 13.sp, color = Hb.Faint, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    inner()
-                }
-            },
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(start = 12.dp, end = 12.dp, top = 24.dp, bottom = 7.dp)
+        )
+        Text(
+            label,
+            fontSize = labelSize.sp,
+            color = if (focused) Hb.Blue else Hb.Sub,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = 12.dp, end = 12.dp).offset(y = labelTop)
         )
     }
 }

@@ -323,23 +323,20 @@ internal fun DavConfigDialog(
         HbField(
             value = url,
             onValueChange = { url = it; result = null },
-            placeholder = "",
-            leading = { Text("◎", fontSize = 13.sp, color = Hb.Sub) }
+            label = "服务器地址"
         )
         Spacer(Modifier.height(9.dp))
         HbField(
             value = user,
             onValueChange = { user = it; result = null },
-            placeholder = "",
-            leading = { Text("◔", fontSize = 13.sp, color = Hb.Sub) }
+            label = "授权账号"
         )
         Spacer(Modifier.height(9.dp))
         HbField(
             value = pwd,
             onValueChange = { pwd = it; result = null },
-            placeholder = "",
-            isPassword = true,
-            leading = { Text("⚿", fontSize = 13.sp, color = Hb.Sub) }
+            label = "授权密码",
+            isPassword = true
         )
         result?.let { (ok, msg) ->
             Box(

@@ -83,57 +83,66 @@ fun WorkspaceScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .statusBarsPadding().navigationBarsPadding()
-                .verticalScroll(rememberScrollState())
-                .padding(bottom = if (editing) 76.dp else 18.dp)
+                .statusBarsPadding()
+                .navigationBarsPadding()
         ) {
-            WorkspaceHeader(editing = editing, onOpenSettings = onOpenSettings)
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(bottom = if (editing) 76.dp else 8.dp)
+            ) {
+                WorkspaceHeader(editing = editing, onOpenSettings = onOpenSettings)
 
-            if (local.isEmpty()) {
-                EmptyModuleCard(editing = editing, onAdd = { sheetOpen = true })
-            } else {
-                DragReorderColumn(
-                    itemCount = local.size,
-                    onMove = { from, to ->
-                        val list = local.toMutableList()
-                        list.add(to, list.removeAt(from))
-                        local = list
-                        persist(list)
-                    },
-                    spacing = 14.dp,
-                    modifier = Modifier.padding(horizontal = 16.dp)
-                ) { index, handle ->
-                    val module = local[index]
-                    ModuleCard(
-                        module = module,
-                        editing = editing,
-                        handleModifier = handle,
-                        onOpen = { if (!editing) onOpenModule(module.id) },
-                        onLongPress = { editing = true },
-                        onRemove = {
-                            val list = local.filterNot { it.id == module.id }
+                if (local.isEmpty()) {
+                    EmptyModuleCard(editing = editing, onAdd = { sheetOpen = true })
+                } else {
+                    DragReorderColumn(
+                        itemCount = local.size,
+                        onMove = { from, to ->
+                            val list = local.toMutableList()
+                            list.add(to, list.removeAt(from))
                             local = list
                             persist(list)
-                        }
+                        },
+                        spacing = 14.dp,
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    ) { index, handle ->
+                        val module = local[index]
+                        ModuleCard(
+                            module = module,
+                            editing = editing,
+                            handleModifier = handle,
+                            onOpen = { if (!editing) onOpenModule(module.id) },
+                            onLongPress = { editing = true },
+                            onRemove = {
+                                val list = local.filterNot { it.id == module.id }
+                                local = list
+                                persist(list)
+                            }
+                        )
+                    }
+                }
+
+                if (editing) {
+                    Text(
+                        "被移除的模块不会删数据，只是在首页不显示，随时能加回来。",
+                        fontSize = 11.5.sp,
+                        color = Hb.Sub,
+                        lineHeight = 19.sp,
+                        modifier = Modifier.padding(start = 26.dp, end = 26.dp, top = 10.dp)
                     )
                 }
             }
 
-            if (editing) {
-                Text(
-                    "被移除的模块不会删数据，只是在首页不显示，随时能加回来。",
-                    fontSize = 11.5.sp,
-                    color = Hb.Sub,
-                    lineHeight = 19.sp,
-                    modifier = Modifier.padding(start = 26.dp, end = 26.dp, top = 10.dp)
-                )
-            } else {
+            // 版本信息固定在屏幕底部，不跟模块一起滚
+            if (!editing) {
                 Text(
                     "归零计划（rzplan）· 一盒 · v$versionName",
                     fontSize = 11.5.sp,
                     color = Hb.Sub,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 4.dp)
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 10.dp)
                 )
             }
         }

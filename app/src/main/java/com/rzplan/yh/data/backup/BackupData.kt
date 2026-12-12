@@ -24,7 +24,9 @@ data class BackupPayload(
 ) {
     companion object {
         const val SCHEMA = 1
-        const val DEFAULT_FILE_PREFIX = "yh-backup-"
+        const val DEFAULT_FILE_PREFIX = "rzplan-yh-"
+        /** 旧版本的命名前缀，列表时一并认，避免老备份看不见 */
+        const val LEGACY_FILE_PREFIX = "yh-backup-"
         const val FILE_EXT = ".json"
     }
 }
@@ -40,7 +42,7 @@ data class BackupFileMeta(
     companion object {
         fun parseSortKey(name: String): Long {
             // yh-backup-20261211-210412.json → 20261211210412
-            val m = Regex("""yh-backup-(\d{8})-(\d{4,6})""").find(name) ?: return 0L
+            val m = Regex("""(?:rzplan-yh|yh-backup)-(\d{8})-(\d{4,6})""").find(name) ?: return 0L
             return (m.groupValues[1] + m.groupValues[2].padEnd(6, '0')).toLongOrNull() ?: 0L
         }
     }

@@ -29,6 +29,9 @@ class WebDavClient(
 ) {
     val baseUrl: String = baseUrl.trim().let { if (it.endsWith("/")) it else "$it/" }
 
+    /** 备份统一放在这个子目录里，不往用户网盘根目录散文件 */
+    private val dirUrl: String = baseUrl + REMOTE_DIR + "/"
+
     private val auth: String = Credentials.basic(user, password)
 
     private val client = OkHttpClient.Builder()
@@ -50,10 +53,31 @@ class WebDavClient(
             .build()
         client.newCall(request).execute().use { resp ->
             when {
-                resp.code == 207 || resp.code == 200 -> System.currentTimeMillis() - start
                 resp.code == 401 -> throw IOException("账号或授权密码不正确（401）")
                 resp.code == 404 -> throw IOException("地址不存在，检查是否以 /dav/ 这类目录结尾（404）")
+                resp.code == 207 || resp.code == 200 -> Unit
                 else -> throw IOException("连接失败（HTTP ${resp.code}）")
+            }
+        }
+        // 顺手把备份目录建好，测试通过就等于「目录可写」
+        ensureDir()
+        System.currentTimeMillis() - start
+    }
+
+    /** 建备份目录：已存在（405/301）也算成功 */
+    private fun ensureDir() {
+        val request = Request.Builder()
+            .url(dirUrl)
+            .header("Authorization", auth)
+            .method("MKCOL", "".toRequestBody(null))
+            .build()
+        client.newCall(request).execute().use { resp ->
+            when {
+                resp.code in 200..299 -> Unit
+                resp.code == 405 || resp.code == 301 || resp.code == 302 -> Unit
+                resp.code == 401 -> throw IOException("账号或授权密码不正确（401）")
+                resp.code == 409 -> throw IOException("上级目录不存在，检查地址是否以 /dav/ 这类目录结尾（409）")
+                else -> throw IOException("创建备份目录失败（HTTP ${resp.code}）")
             }
         }
     }
@@ -61,12 +85,14 @@ class WebDavClient(
     /** 列出目录下的备份文件（忽略子目录与其他文件） */
     suspend fun list(): List<BackupFileMeta> = withContext(Dispatchers.IO) {
         val request = Request.Builder()
-            .url(baseUrl)
+            .url(dirUrl)
             .header("Authorization", auth)
             .header("Depth", "1")
             .method("PROPFIND", PROPFIND_BODY.toRequestBody("application/xml".toMediaType()))
             .build()
         client.newCall(request).execute().use { resp ->
+            // 目录还没建过 = 还没有备份
+            if (resp.code == 404) return@use emptyList()
             if (!resp.isSuccessful) throw IOException("读取目录失败（HTTP ${resp.code}）")
             val body = resp.body?.string() ?: return@use emptyList()
             parseList(body)
@@ -74,14 +100,25 @@ class WebDavClient(
     }
 
     suspend fun upload(name: String, content: String) = withContext(Dispatchers.IO) {
-        val request = Request.Builder()
-            .url(fileUrl(name))
-            .header("Authorization", auth)
-            .put(content.toRequestBody(jsonType))
-            .build()
-        client.newCall(request).execute().use { resp ->
-            if (!resp.isSuccessful) throw IOException("上传失败（HTTP ${resp.code}）")
+        fun put(): Int {
+            val request = Request.Builder()
+                .url(fileUrl(name))
+                .header("Authorization", auth)
+                .put(content.toRequestBody(jsonType))
+                .build()
+            client.newCall(request).execute().use { resp ->
+                // 把响应体读掉，OkHttp 才会复用连接
+                resp.body?.string()
+                return resp.code
+            }
         }
+        var code = put()
+        if (code == 409 || code == 404) {
+            // 备份目录还不存在（首次使用/被手动删掉），建好再传一次
+            ensureDir()
+            code = put()
+        }
+        if (code !in 200..299) throw IOException("上传失败（HTTP $code）")
     }
 
     suspend fun download(name: String): String = withContext(Dispatchers.IO) {
@@ -107,7 +144,7 @@ class WebDavClient(
         }
     }
 
-    private fun fileUrl(name: String): String = baseUrl + URLEncoder.encode(name, "UTF-8").replace("+", "%20")
+    private fun fileUrl(name: String): String = dirUrl + URLEncoder.encode(name, "UTF-8").replace("+", "%20")
 
     /** 用 PullParser 读 WebDAV 多状态响应，只关心 href / 是否是集合 / 大小 / 修改时间 */
     private fun parseList(xml: String): List<BackupFileMeta> {
@@ -139,7 +176,10 @@ class WebDavClient(
                     if (raw != null && !isCollection) {
                         val decoded = runCatching { URLDecoder.decode(raw, "UTF-8") }.getOrDefault(raw)
                         val fileName = decoded.trimEnd('/').substringAfterLast('/')
-                        if (fileName.startsWith(BackupPayload.DEFAULT_FILE_PREFIX) && fileName.endsWith(BackupPayload.FILE_EXT)) {
+                        val isBackup = (fileName.startsWith(BackupPayload.DEFAULT_FILE_PREFIX) ||
+                            fileName.startsWith(BackupPayload.LEGACY_FILE_PREFIX)) &&
+                            fileName.endsWith(BackupPayload.FILE_EXT)
+                        if (isBackup) {
                             out += BackupFileMeta(fileName, length, modified)
                         }
                     }
@@ -155,6 +195,8 @@ class WebDavClient(
     }.getOrDefault(0L)
 
     private companion object {
+        const val REMOTE_DIR = "rzplan-yh"
+
         const val PROPFIND_BODY =
             """<?xml version="1.0" encoding="utf-8"?>
 <d:propfind xmlns:d="DAV:"><d:prop><d:getcontentlength/><d:getlastmodified/><d:resourcetype/></d:prop></d:propfind>"""
