@@ -83,6 +83,8 @@ class GlobalSettingsViewModel(app: Application) : AndroidViewModel(app) {
         val lastSize: Long = 0L,
         val auto: Boolean = false,
         val dailyLimit: Int = 4,
+        /** 网盘最多保留几份，0 = 不限制 */
+        val maxFiles: Int = SettingsStore.DEFAULT_MAX_FILES,
         val url: String = "",
         val user: String = "",
         val hasPassword: Boolean = false,
@@ -122,6 +124,7 @@ class GlobalSettingsViewModel(app: Application) : AndroidViewModel(app) {
                     hasPassword = c.hasPassword,
                     auto = c.auto,
                     dailyLimit = c.dailyLimit,
+                    maxFiles = c.maxFiles,
                     lastAt = c.lastBackupAt,
                     lastSize = c.lastBackupSize
                 )
@@ -223,6 +226,26 @@ class GlobalSettingsViewModel(app: Application) : AndroidViewModel(app) {
     private val _verify = MutableStateFlow<VerifyResult?>(null)
     val verify: StateFlow<VerifyResult?> = _verify.asStateFlow()
 
+    /** 校验指定的那一份备份：只下载解析，不写库 */
+    fun verifyRemoteFile(name: String) {
+        if (_backupUi.value.busy) return
+        viewModelScope.launch {
+            val client = clientOrNull()
+            if (client == null) {
+                _backupUi.value = _backupUi.value.copy(error = "还没有配置 WebDAV 网盘")
+                return@launch
+            }
+            _backupUi.value = _backupUi.value.copy(busy = true, progress = "正在解析 $name…", error = null)
+            try {
+                val payload = com.rzplan.yh.data.backup.BackupCodec.decode(client.download(name))
+                _verify.value = compare(name, payload)
+                _backupUi.value = _backupUi.value.copy(busy = false, progress = null)
+            } catch (e: Exception) {
+                _backupUi.value = _backupUi.value.copy(busy = false, progress = null, error = e.friendly())
+            }
+        }
+    }
+
     /** 校验网盘里最新的一份备份：只下载解析，不写库 */
     fun verifyRemoteLatest() {
         if (_backupUi.value.busy) return
@@ -268,7 +291,14 @@ class GlobalSettingsViewModel(app: Application) : AndroidViewModel(app) {
                 client.upload(name, json)
                 val size = json.toByteArray(Charsets.UTF_8).size.toLong()
                 settings.markBackupDone(size)
-                _backupUi.value = _backupUi.value.copy(busy = false, progress = null, toast = "备份完成 · ${size / 1024}KB")
+                val max = _backupUi.value.maxFiles
+                val pruned = if (max > 0) repo.prune(client, max) else 0
+                _backupUi.value = _backupUi.value.copy(
+                    busy = false,
+                    progress = null,
+                    toast = if (pruned > 0) "备份完成 · ${size / 1024}KB · 已清理 $pruned 份旧备份"
+                    else "备份完成 · ${size / 1024}KB"
+                )
                 loadFiles()
             } catch (e: Exception) {
                 _backupUi.value = _backupUi.value.copy(busy = false, progress = null, error = e.friendly())
@@ -339,6 +369,10 @@ class GlobalSettingsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setAuto(on: Boolean) = viewModelScope.launch { settings.setAutoBackup(on) }
+    fun setMaxFiles(n: Int) {
+        viewModelScope.launch { settings.setMaxFiles(n) }
+    }
+
     fun setDailyLimit(n: Int) = viewModelScope.launch { settings.setDailyLimit(n) }
 
     fun clearToast() { _backupUi.value = _backupUi.value.copy(toast = null) }

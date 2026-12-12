@@ -55,6 +55,7 @@ fun BackupFilesScreen(
     onBack: () -> Unit
 ) {
     val ui by viewModel.backupUi.collectAsState()
+    val verifyResult by viewModel.verify.collectAsState()
     val context = LocalContext.current
     var restoreTarget by remember { mutableStateOf<BackupPayload?>(null) }
     var restoreSource by remember { mutableStateOf("") }
@@ -84,7 +85,7 @@ fun BackupFilesScreen(
                     align = TextAlign.Center
                 )
             } else {
-                HbTip("点一行可以恢复这份备份，右侧可单独删除。")
+                HbTip("点一行恢复这份备份；「校验」只读比对，不改动任何数据；右侧「删除」只删这一份。")
 
                 androidx.compose.material3.Surface(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -149,6 +150,15 @@ fun BackupFilesScreen(
                                     )
                                 }
                                 Text(
+                                    "校验",
+                                    fontSize = 11.5.sp,
+                                    color = Hb.Blue,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { viewModel.verifyRemoteFile(f.name) }
+                                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                                )
+                                Text(
                                     "删除",
                                     fontSize = 11.5.sp,
                                     color = Hb.Red,
@@ -162,9 +172,23 @@ fun BackupFilesScreen(
                     }
                 }
 
-                HbTip("文件名按备份时间命名，同一秒不会重名。保留多少份由你自己删。")
+                HbTip("文件名按备份时间命名，同一秒不会重名。保留份数在上一页「最多保留」里设，超出会自动删最旧的。")
             }
         }
+    }
+
+    verifyResult?.let { r ->
+        VerifyResultDialog(
+            result = r,
+            onDismiss = { viewModel.clearVerify() },
+            onGoRestore = {
+                viewModel.clearVerify()
+                viewModel.loadRemoteForRestore(r.fileName) { payload ->
+                    restoreTarget = payload
+                    restoreSource = r.fileName
+                }
+            }
+        )
     }
 
     restoreTarget?.let { payload ->
@@ -180,13 +204,12 @@ fun BackupFilesScreen(
     }
 }
 
-/** yh-backup-20261211-210412.json → 12-11 21:04 */
+/** rzplan-yh-20261211-210412.json → 12-11 21:04；旧前缀 yh-backup- 同样识别 */
+private val NAME_TS = Regex("""(\d{8})-(\d{4,6})""")
+
 private fun nameToTime(name: String): String {
-    val raw = name.substringAfter("yh-backup-", "").substringBefore(".json", "")
-    if (raw.length < 13) return name
-    val mm = raw.substring(4, 6)
-    val dd = raw.substring(6, 8)
-    val hh = raw.substring(9, 11)
-    val mi = raw.substring(11, 13)
-    return "$mm-$dd $hh:$mi"
+    val m = NAME_TS.find(name) ?: return name
+    val date = m.groupValues[1]
+    val time = m.groupValues[2]
+    return "${date.substring(4, 6)}-${date.substring(6, 8)} ${time.substring(0, 2)}:${time.substring(2, 4)}"
 }

@@ -45,6 +45,8 @@ class SettingsStore(private val context: Context) {
         val DAV_PASSWORD = stringPreferencesKey("dav_password")
         val AUTO = booleanPreferencesKey("dav_auto")
         val DAILY_LIMIT = intPreferencesKey("dav_daily_limit")
+        /** 网盘里最多保留几份，0 表示不限制 */
+        val MAX_FILES = intPreferencesKey("dav_max_files")
         val LAST_TIME = stringPreferencesKey("dav_last_time")
         val LAST_SIZE = stringPreferencesKey("dav_last_size")
         val TODAY_DATE = stringPreferencesKey("dav_today_date")
@@ -102,6 +104,7 @@ class SettingsStore(private val context: Context) {
     val davPassword: Flow<String> = data.map { it[Backup.DAV_PASSWORD] ?: "" }
     val autoBackup: Flow<Boolean> = data.map { it[Backup.AUTO] ?: false }
     val dailyLimit: Flow<Int> = data.map { it[Backup.DAILY_LIMIT] ?: 4 }
+    val maxFiles: Flow<Int> = data.map { it[Backup.MAX_FILES] ?: DEFAULT_MAX_FILES }
     val lastBackupAt: Flow<Long> = data.map { it[Backup.LAST_TIME]?.toLongOrNull() ?: 0L }
     val lastBackupSize: Flow<Long> = data.map { it[Backup.LAST_SIZE]?.toLongOrNull() ?: 0L }
 
@@ -113,6 +116,7 @@ class SettingsStore(private val context: Context) {
             hasPassword = !p[Backup.DAV_PASSWORD].isNullOrBlank(),
             auto = p[Backup.AUTO] ?: false,
             dailyLimit = p[Backup.DAILY_LIMIT] ?: 4,
+            maxFiles = p[Backup.MAX_FILES] ?: DEFAULT_MAX_FILES,
             lastBackupAt = p[Backup.LAST_TIME]?.toLongOrNull() ?: 0L,
             lastBackupSize = p[Backup.LAST_SIZE]?.toLongOrNull() ?: 0L
         )
@@ -132,6 +136,9 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setAutoBackup(on: Boolean) = edit { it[Backup.AUTO] = on }
     suspend fun setDailyLimit(n: Int) = edit { it[Backup.DAILY_LIMIT] = n.coerceIn(1, 99) }
+
+    /** 最多保留份数：0 = 不限制，其余限制在 1～99 */
+    suspend fun setMaxFiles(n: Int) = edit { it[Backup.MAX_FILES] = if (n <= 0) 0 else n.coerceIn(1, 99) }
     suspend fun markBackupDone(sizeBytes: Long, atMillis: Long = System.currentTimeMillis()) = edit {
         it[Backup.LAST_TIME] = atMillis.toString()
         it[Backup.LAST_SIZE] = sizeBytes.toString()
@@ -158,6 +165,11 @@ class SettingsStore(private val context: Context) {
         context.settingsDataStore.edit { block(it) }
     }
 
+    companion object {
+        /** 默认保留 10 份，够回溯近一个月的自动备份 */
+        const val DEFAULT_MAX_FILES = 10
+    }
+
     private fun dayStamp(): String {
         val c = java.util.Calendar.getInstance()
         return "%04d%02d%02d".format(c.get(java.util.Calendar.YEAR), c.get(java.util.Calendar.MONTH) + 1, c.get(java.util.Calendar.DAY_OF_MONTH))
@@ -174,6 +186,7 @@ data class DavConfig(
     val hasPassword: Boolean,
     val auto: Boolean,
     val dailyLimit: Int,
+    val maxFiles: Int,
     val lastBackupAt: Long,
     val lastBackupSize: Long
 ) {

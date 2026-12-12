@@ -77,6 +77,7 @@ fun BackupScreen(
 
     var davDialog by remember { mutableStateOf(false) }
     var limitDialog by remember { mutableStateOf(false) }
+    var maxDialog by remember { mutableStateOf(false) }
     var restoreTarget by remember { mutableStateOf<BackupPayload?>(null) }
     var restoreSource by remember { mutableStateOf("") }
 
@@ -193,16 +194,6 @@ fun BackupScreen(
                     onClick = { if (ui.configured) viewModel.backupNow() else davDialog = true }
                 )
                 HbRow(
-                    title = "校验备份",
-                    subtitle = "只读检查，不改动任何数据",
-                    value = if (ui.busy) "校验中" else null,
-                    valueColor = Hb.Sub,
-                    divider = true,
-                    onClick = {
-                        if (ui.configured) viewModel.verifyRemoteLatest() else davDialog = true
-                    }
-                )
-                HbRow(
                     title = "从备份恢复",
                     subtitle = "选一份备份覆盖当前数据",
                     divider = true,
@@ -224,6 +215,13 @@ fun BackupScreen(
                             onOpenFiles()
                         } else davDialog = true
                     }
+                )
+                HbRow(
+                    title = "最多保留",
+                    subtitle = "超出后自动删最旧的一份",
+                    value = if (ui.maxFiles <= 0) "不限制" else "${ui.maxFiles} 份",
+                    divider = true,
+                    onClick = { if (ui.configured) maxDialog = true else davDialog = true }
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp),
@@ -296,6 +294,17 @@ fun BackupScreen(
             onPick = {
                 limitDialog = false
                 viewModel.setDailyLimit(it)
+            }
+        )
+    }
+
+    if (maxDialog) {
+        MaxFilesDialog(
+            current = ui.maxFiles,
+            onDismiss = { maxDialog = false },
+            onPick = {
+                maxDialog = false
+                viewModel.setMaxFiles(it)
             }
         )
     }
@@ -410,7 +419,7 @@ internal fun DavConfigDialog(
 }
 
 @Composable
-private fun VerifyResultDialog(
+internal fun VerifyResultDialog(
     result: GlobalSettingsViewModel.VerifyResult,
     onDismiss: () -> Unit,
     onGoRestore: () -> Unit
@@ -467,6 +476,38 @@ private fun VerifyResultDialog(
                 onClick = onGoRestore
             )
         }
+    }
+}
+
+@Composable
+private fun MaxFilesDialog(
+    current: Int,
+    onDismiss: () -> Unit,
+    onPick: (Int) -> Unit
+) {
+    HbDialog(onDismiss = onDismiss) {
+        HbDialogTitle("网盘最多保留几份")
+        HbDialogHint("每次备份完成后自动清理，只删最旧的，当前这一份永远保留")
+        listOf(5, 10, 20, 0).forEach { n ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable { onPick(n) }
+                    .background(if (n == current) Hb.FieldBg else Color.Transparent)
+                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    if (n == 0) "不限制" else "最多 $n 份",
+                    fontSize = 14.sp,
+                    color = if (n == current) Hb.Blue else Hb.Text,
+                    fontWeight = if (n == current) FontWeight.SemiBold else FontWeight.Normal
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        HbButton(text = "关闭", style = HbButtonStyle.Ghost, height = 44.dp, corner = 13.dp, onClick = onDismiss)
     }
 }
 

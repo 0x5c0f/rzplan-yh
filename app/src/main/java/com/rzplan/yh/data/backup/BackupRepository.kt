@@ -58,6 +58,21 @@ class BackupRepository(context: Context) {
 
     suspend fun restoreFromJson(text: String) = restore(BackupCodec.decode(text))
 
+    /**
+     * 按「最多保留 N 份」清理网盘：list() 已按时间倒序，超出部分删最旧的。
+     * 返回实际删掉的份数；maxFiles<=0 表示不限制。单份删除失败不影响其他，整体不抛异常。
+     */
+    suspend fun prune(client: WebDavClient, maxFiles: Int): Int = withContext(Dispatchers.IO) {
+        if (maxFiles <= 0) return@withContext 0
+        val files = client.list()
+        if (files.size <= maxFiles) return@withContext 0
+        var deleted = 0
+        files.drop(maxFiles).forEach { meta ->
+            runCatching { client.delete(meta.name) }.onSuccess { deleted++ }
+        }
+        deleted
+    }
+
     suspend fun readLocal(uri: android.net.Uri): String = withContext(Dispatchers.IO) {
         appContext.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
             ?: throw IllegalStateException("无法读取所选文件")

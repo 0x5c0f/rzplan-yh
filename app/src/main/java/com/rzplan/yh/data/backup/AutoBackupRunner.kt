@@ -28,8 +28,11 @@ object AutoBackupRunner {
                 val password = settings.davPassword.first()
                 val repo = BackupRepository(app)
                 val json = repo.snapshotJson()
-                WebDavClient(cfg.url, cfg.user, password).upload(repo.fileName(), json)
+                val client = WebDavClient(cfg.url, cfg.user, password)
+                client.upload(repo.fileName(), json)
                 settings.markBackupDone(json.toByteArray(Charsets.UTF_8).size.toLong())
+                // 顺手按「最多保留」清理，避免自动备份把网盘堆满
+                runCatching { repo.prune(client, cfg.maxFiles) }
                 settings.bumpAutoCount()
             } catch (_: Exception) {
                 // 自动备份失败不打扰用户，下次退出还会再试
