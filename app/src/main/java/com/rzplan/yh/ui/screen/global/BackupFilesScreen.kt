@@ -40,9 +40,16 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.rzplan.yh.data.backup.BackupFileMeta
 import com.rzplan.yh.data.backup.BackupPayload
 import com.rzplan.yh.ui.GlobalSettingsViewModel
 import com.rzplan.yh.ui.components.Hb
+import com.rzplan.yh.ui.components.HbButton
+import com.rzplan.yh.ui.components.HbButtonStyle
+import com.rzplan.yh.ui.components.HbDialog
+import com.rzplan.yh.ui.components.HbDialogActions
+import com.rzplan.yh.ui.components.HbDialogHint
+import com.rzplan.yh.ui.components.HbDialogTitle
 import com.rzplan.yh.ui.components.HbNavBar
 import com.rzplan.yh.ui.components.HbPickSheet
 import com.rzplan.yh.ui.components.HbTip
@@ -62,6 +69,8 @@ fun BackupFilesScreen(
     var restoreTarget by remember { mutableStateOf<BackupPayload?>(null) }
     var restoreSource by remember { mutableStateOf("") }
     var maxDialog by remember { mutableStateOf(false) }
+    // 待确认删除的备份：删除不可撤销，先弹确认再真正删
+    var deleteTarget by remember { mutableStateOf<BackupFileMeta?>(null) }
 
     LaunchedEffect(ui.toast) {
         ui.toast?.let {
@@ -216,7 +225,7 @@ fun BackupFilesScreen(
                                     color = Hb.Red,
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(8.dp))
-                                        .clickable { viewModel.deleteRemote(f.name) }
+                                        .clickable(enabled = !ui.busy) { deleteTarget = f }
                                         .padding(horizontal = 8.dp, vertical = 6.dp)
                                 )
                             }
@@ -258,6 +267,17 @@ fun BackupFilesScreen(
         )
     }
 
+    deleteTarget?.let { f ->
+        DeleteConfirmDialog(
+            file = f,
+            onDismiss = { deleteTarget = null },
+            onConfirm = {
+                deleteTarget = null
+                viewModel.deleteRemote(f.name)
+            }
+        )
+    }
+
     restoreTarget?.let { payload ->
         RestoreConfirmDialog(
             payload = payload,
@@ -279,4 +299,80 @@ private fun nameToTime(name: String): String {
     val date = m.groupValues[1]
     val time = m.groupValues[2]
     return "${date.substring(4, 6)}-${date.substring(6, 8)} ${time.substring(0, 2)}:${time.substring(2, 4)}"
+}
+/**
+ * 删除单份备份前的确认。
+ *
+ * 删除只动网盘上这一个文件，但删完就找不回来（自动清理也没法「撤销」），
+ * 所以写清「删的是哪份、本机数据不受影响」，主按钮用危险色而不是主蓝，
+ * 避免和「确认恢复」误触同一个条件反射。
+ */
+@Composable
+private fun DeleteConfirmDialog(
+    file: BackupFileMeta,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    val timeText = if (file.sortKey > 0) nameToTime(file.name) else formatTime(file.lastModified)
+    HbDialog(onDismiss = onDismiss) {
+        HbDialogTitle("删除这份备份？")
+        HbDialogHint("删除后网盘上这份文件就找不回来了")
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(Color(0xFFF7F9FE))
+                .padding(horizontal = 14.dp, vertical = 10.dp)
+        ) {
+            Text(
+                file.name,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Hb.Text,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                "$timeText · ${formatSize(file.sizeBytes)}",
+                fontSize = 11.sp,
+                color = Hb.Sub,
+                modifier = Modifier.padding(top = 3.dp)
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(Color(0xFFFDEEEA))
+                .padding(horizontal = 10.dp, vertical = 8.dp)
+        ) {
+            Text(
+                "只删网盘上的这一份，手机上的账单和天气地点都不受影响。",
+                fontSize = 11.5.sp,
+                color = Color(0xFFB23B2A),
+                lineHeight = 17.sp
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        HbDialogActions {
+            HbButton(
+                text = "取消",
+                style = HbButtonStyle.Ghost,
+                height = 44.dp,
+                corner = 13.dp,
+                modifier = Modifier.weight(1f),
+                onClick = onDismiss
+            )
+            HbButton(
+                text = "删除",
+                style = HbButtonStyle.Danger,
+                height = 44.dp,
+                corner = 13.dp,
+                modifier = Modifier.weight(1f),
+                onClick = onConfirm
+            )
+        }
+    }
 }
