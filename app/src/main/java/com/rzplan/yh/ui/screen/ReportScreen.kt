@@ -239,7 +239,7 @@ fun ReportScreen(viewModel: AccountViewModel) {
                 Spacer(Modifier.height(4.dp))
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text(
-                        String.format(Locale.CHINA, "%,.2f", total / 100.0),
+                        Money.grouped(total / 100.0),
                         color = Color.White,
                         style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.Bold
@@ -792,7 +792,7 @@ private fun CategoryRank(
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        String.format(Locale.CHINA, "%,.2f", fen / 100.0),
+                        Money.grouped(fen / 100.0),
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.Medium
                     )

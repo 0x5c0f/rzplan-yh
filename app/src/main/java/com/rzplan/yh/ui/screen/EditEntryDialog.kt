@@ -51,10 +51,9 @@ import com.rzplan.yh.ui.theme.BlueLight
 import com.rzplan.yh.ui.theme.BluePrimary
 import com.rzplan.yh.ui.theme.TextSecondary
 import java.util.Calendar
-import java.util.Locale
 import kotlin.math.roundToLong
 
-private fun fenToText(fen: Long): String = Money.plain(fen)
+private fun fenToText(fen: Long): String = Money.editable(fen)
 
 /**
  * 明细里的记录编辑：弹窗形式。

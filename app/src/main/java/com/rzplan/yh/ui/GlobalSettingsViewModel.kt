@@ -308,14 +308,29 @@ class GlobalSettingsViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * 删除网盘上的单份备份。
+     *
+     * 这里必须占 busy：删除和备份/恢复/读取共用同一个网盘方向，并发时会出现
+     * 「删到一半又被上传带回来」或重复点删除拿 404。busy 期间 UI 的删除入口禁用、
+     * 3dp 进度槽亮起，删完统一在 finally 释放。
+     */
     fun deleteRemote(name: String) {
+        if (_backupUi.value.busy) return
         viewModelScope.launch {
-            val client = clientOrNull() ?: return@launch
+            _backupUi.value = _backupUi.value.copy(busy = true)
             try {
+                val client = clientOrNull()
+                if (client == null) {
+                    _backupUi.value = _backupUi.value.copy(error = "还没有配置 WebDAV 网盘")
+                    return@launch
+                }
                 client.delete(name)
                 _backupUi.value = _backupUi.value.copy(files = _backupUi.value.files.filterNot { it.name == name }, toast = "已删除该备份")
             } catch (e: Exception) {
                 _backupUi.value = _backupUi.value.copy(error = e.friendly())
+            } finally {
+                _backupUi.value = _backupUi.value.copy(busy = false)
             }
         }
     }
