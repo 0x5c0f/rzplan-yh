@@ -1,5 +1,6 @@
 package com.rzplan.yh.data.backup
 
+import com.rzplan.yh.data.EntryType
 import android.content.Context
 import androidx.room.withTransaction
 import com.rzplan.yh.BuildConfig
@@ -61,8 +62,8 @@ class BackupRepository(context: Context) {
         val entries = db.entryDao().allOnce()
         DbStats(
             entryCount = entries.size,
-            expenseFen = entries.filter { it.type == "expense" }.sumOf { it.amountFen },
-            incomeFen = entries.filter { it.type == "income" }.sumOf { it.amountFen },
+            expenseFen = entries.filter { it.type == EntryType.EXPENSE }.sumOf { it.amountFen },
+            incomeFen = entries.filter { it.type == EntryType.INCOME }.sumOf { it.amountFen },
             locationCount = db.locationDao().allOnce().size
         )
     }

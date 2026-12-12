@@ -1,5 +1,6 @@
 package com.rzplan.yh.ui.screen
 
+import com.rzplan.yh.ui.util.Money
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -53,9 +54,7 @@ import java.util.Calendar
 import java.util.Locale
 import kotlin.math.roundToLong
 
-private fun fenToText(fen: Long): String =
-    if (fen % 100 == 0L) (fen / 100).toString()
-    else String.format(Locale.CHINA, "%.2f", fen / 100.0)
+private fun fenToText(fen: Long): String = Money.plain(fen)
 
 /**
  * 明细里的记录编辑：弹窗形式。

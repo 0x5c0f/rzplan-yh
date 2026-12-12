@@ -1,5 +1,6 @@
 package com.rzplan.yh.ui.screen
 
+import com.rzplan.yh.ui.util.DateRange
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -538,13 +539,7 @@ private fun RangeCalendarGrid(
     }
 }
 
-private fun startOfDayLocal(ms: Long): Long = Calendar.getInstance().apply {
-    timeInMillis = ms
-    set(Calendar.HOUR_OF_DAY, 0)
-    set(Calendar.MINUTE, 0)
-    set(Calendar.SECOND, 0)
-    set(Calendar.MILLISECOND, 0)
-}.timeInMillis
+private fun startOfDayLocal(ms: Long): Long = DateRange.startOfDay(ms)
 
 /**
  * 周 / 月 / 年 的单选切换窗：

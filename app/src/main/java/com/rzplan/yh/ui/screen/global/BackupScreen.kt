@@ -1,5 +1,6 @@
 package com.rzplan.yh.ui.screen.global
 
+import com.rzplan.yh.ui.util.Money
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -566,14 +567,7 @@ internal fun formatFileDate(millis: Long): String =
     SimpleDateFormat("yyyyMMdd-HHmm", Locale.getDefault()).format(Date(millis))
 
 /** 分 → ¥12,480.36 */
-internal fun money(fen: Long): String {
-    val negative = fen < 0
-    val abs = kotlin.math.abs(fen)
-    val yuan = abs / 100
-    val cents = abs % 100
-    val grouped = "%,d".format(yuan)
-    return (if (negative) "-¥" else "¥") + grouped + "." + String.format(Locale.US, "%02d", cents)
-}
+internal fun money(fen: Long): String = Money.yuan(fen)
 
 internal fun formatSize(bytes: Long): String = when {
     bytes <= 0 -> "—"

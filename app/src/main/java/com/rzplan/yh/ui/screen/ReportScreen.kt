@@ -1,5 +1,8 @@
 package com.rzplan.yh.ui.screen
 
+import com.rzplan.yh.ui.util.DateRange
+import com.rzplan.yh.ui.util.Money
+import com.rzplan.yh.data.EntryType
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -79,7 +82,7 @@ fun ReportScreen(viewModel: AccountViewModel) {
 
     var mode by remember { mutableStateOf(PeriodMode.MONTH) }
     var anchor by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    var type by remember { mutableStateOf("expense") }
+    var type by remember { mutableStateOf(EntryType.EXPENSE) }
     var customStart by remember { mutableStateOf<Long?>(null) }
     var customEnd by remember { mutableStateOf<Long?>(null) }
     var showRangePicker by remember { mutableStateOf(false) }
@@ -92,17 +95,17 @@ fun ReportScreen(viewModel: AccountViewModel) {
         prevSpanOf(mode, anchor, span)
     }
 
-    val typeLabel = if (type == "expense") "支出" else "收入"
+    val typeLabel = if (type == EntryType.EXPENSE) "支出" else "收入"
     val inSpan = remember(entries, span) { entries.filter { it.dateTime in span.start until span.end } }
-    val expenseList = remember(inSpan) { inSpan.filter { it.type == "expense" } }
-    val incomeList = remember(inSpan) { inSpan.filter { it.type == "income" } }
+    val expenseList = remember(inSpan) { inSpan.filter { it.type == EntryType.EXPENSE } }
+    val incomeList = remember(inSpan) { inSpan.filter { it.type == EntryType.INCOME } }
 
     val totalExpense = expenseList.sumOf { it.amountFen }
     val totalIncome = incomeList.sumOf { it.amountFen }
     val balance = totalIncome - totalExpense
 
-    val filtered = if (type == "expense") expenseList else incomeList
-    val total = if (type == "expense") totalExpense else totalIncome
+    val filtered = if (type == EntryType.EXPENSE) expenseList else incomeList
+    val total = if (type == EntryType.EXPENSE) totalExpense else totalIncome
     val prevTotal = remember(entries, prevSpan, type) {
         entries.filter { it.type == type && it.dateTime in prevSpan.start until prevSpan.end }
             .sumOf { it.amountFen }
@@ -229,7 +232,7 @@ fun ReportScreen(viewModel: AccountViewModel) {
         ) {
             Column {
                 Text(
-                    if (type == "expense") "本期支出（元）" else "本期收入（元）",
+                    if (type == EntryType.EXPENSE) "本期支出（元）" else "本期收入（元）",
                     color = Color.White.copy(alpha = 0.85f),
                     style = MaterialTheme.typography.bodySmall
                 )
@@ -359,13 +362,7 @@ fun ReportScreen(viewModel: AccountViewModel) {
 
 // ───────────────────────── 区间计算 ─────────────────────────
 
-private fun startOfDay(ms: Long): Long = Calendar.getInstance().apply {
-    timeInMillis = ms
-    set(Calendar.HOUR_OF_DAY, 0)
-    set(Calendar.MINUTE, 0)
-    set(Calendar.SECOND, 0)
-    set(Calendar.MILLISECOND, 0)
-}.timeInMillis
+private fun startOfDay(ms: Long): Long = DateRange.startOfDay(ms)
 
 private fun spanOf(mode: PeriodMode, anchor: Long, cs: Long?, ce: Long?): Span {
     val cal = Calendar.getInstance().apply { timeInMillis = startOfDay(anchor) }
@@ -480,9 +477,12 @@ private fun unitName(mode: PeriodMode): String = when (mode) {
 // ───────────────────────── 分桶 ─────────────────────────
 
 private fun buildBuckets(span: Span, mode: PeriodMode, entries: List<EntryEntity>): List<Bucket> {
-    val out = mutableListOf<Bucket>()
+    // 第一步只算「桶的边界 + 文案」，第二步一次遍历把所有账单二分落到桶里。
+    // 原来是每个桶都 filter 一遍全表，月视图 31 个桶就是 31 次 O(n)。
+    data class Frame(val label: String, val detail: String, val from: Long, val to: Long)
+
+    val frames = mutableListOf<Frame>()
     val cal = Calendar.getInstance().apply { timeInMillis = span.start }
-    fun sumOf(from: Long, to: Long) = entries.filter { it.dateTime in from until to }.sumOf { it.amountFen }
 
     when (mode) {
         PeriodMode.WEEK -> repeat(7) {
@@ -498,21 +498,21 @@ private fun buildBuckets(span: Span, mode: PeriodMode, entries: List<EntryEntity
                 Calendar.SATURDAY -> "六"
                 else -> "日"
             }
-            out += Bucket(label, DateFmt.monthDay(from), sumOf(from, to), from)
+            frames += Frame(label, DateFmt.monthDay(from), from, to)
         }
 
         PeriodMode.MONTH -> repeat(span.days) { i ->
             val from = cal.timeInMillis
             cal.add(Calendar.DAY_OF_MONTH, 1)
             val to = cal.timeInMillis
-            out += Bucket("${i + 1}", DateFmt.monthDay(from), sumOf(from, to), from)
+            frames += Frame("${i + 1}", DateFmt.monthDay(from), from, to)
         }
 
         PeriodMode.YEAR -> repeat(12) { i ->
             val from = cal.timeInMillis
             cal.add(Calendar.MONTH, 1)
             val to = cal.timeInMillis
-            out += Bucket("${i + 1}", DateFmt.yearMonth(from), sumOf(from, to), from)
+            frames += Frame("${i + 1}", DateFmt.yearMonth(from), from, to)
         }
 
         PeriodMode.CUSTOM -> {
@@ -521,9 +521,9 @@ private fun buildBuckets(span: Span, mode: PeriodMode, entries: List<EntryEntity
                     val from = cal.timeInMillis
                     cal.add(Calendar.DAY_OF_MONTH, 1)
                     val to = min(cal.timeInMillis, span.end)
-                    out += Bucket(
+                    frames += Frame(
                         "${Calendar.getInstance().apply { timeInMillis = from }.get(Calendar.DAY_OF_MONTH)}",
-                        DateFmt.monthDay(from), sumOf(from, to), from
+                        DateFmt.monthDay(from), from, to
                     )
                 }
 
@@ -531,10 +531,10 @@ private fun buildBuckets(span: Span, mode: PeriodMode, entries: List<EntryEntity
                     val from = cal.timeInMillis
                     cal.add(Calendar.DAY_OF_MONTH, 7)
                     val to = min(cal.timeInMillis, span.end)
-                    out += Bucket(
+                    frames += Frame(
                         DateFmt.monthDay(from),
                         "${DateFmt.monthDay(from)} - ${DateFmt.monthDay(to - 1)}",
-                        sumOf(from, to), from
+                        from, to
                     )
                 }
 
@@ -542,15 +542,32 @@ private fun buildBuckets(span: Span, mode: PeriodMode, entries: List<EntryEntity
                     val from = cal.timeInMillis
                     cal.add(Calendar.MONTH, 1)
                     val to = min(cal.timeInMillis, span.end)
-                    out += Bucket(
+                    frames += Frame(
                         "${Calendar.getInstance().apply { timeInMillis = from }.get(Calendar.MONTH) + 1}月",
-                        DateFmt.yearMonth(from), sumOf(from, to), from
+                        DateFmt.yearMonth(from), from, to
                     )
                 }
             }
         }
     }
-    return out
+
+    // 桶边界单调递增（含自定义区间最后一段被 span.end 截断），二分即可定位
+    val sums = LongArray(frames.size)
+    for (e in entries) {
+        var lo = 0
+        var hi = frames.size - 1
+        while (lo <= hi) {
+            val mid = (lo + hi) ushr 1
+            val f = frames[mid]
+            when {
+                e.dateTime < f.from -> hi = mid - 1
+                e.dateTime >= f.to -> lo = mid + 1
+                else -> { sums[mid] += e.amountFen; break }
+            }
+        }
+    }
+
+    return frames.mapIndexed { i, f -> Bucket(f.label, f.detail, sums[i], f.from) }
 }
 
 // ───────────────────────── 趋势图 ─────────────────────────
@@ -575,7 +592,7 @@ private fun TrendChart(buckets: List<Bucket>, mode: PeriodMode, totalFen: Long) 
             )
             Spacer(Modifier.weight(1f))
             Text(
-                String.format(Locale.CHINA, "%,.2f 元", (cur?.fen ?: 0L) / 100.0),
+                Money.grouped(cur?.fen ?: 0L) + " 元",
                 style = MaterialTheme.typography.bodySmall,
                 color = BluePrimary,
                 fontWeight = FontWeight.Bold
@@ -902,7 +919,7 @@ private fun SectionCard(title: String, content: @Composable ColumnScope.() -> Un
     }
 }
 
-private fun fmtMoney(v: Double): String = String.format(Locale.CHINA, "%,.2f", v)
+private fun fmtMoney(v: Double): String = Money.grouped(v)
 
 /** 收入 / 支出 切换：当前项字号放大加粗，另一项缩小变灰 */
 @Composable
@@ -910,8 +927,8 @@ private fun TypeSwitch(current: String, onSwitch: (String) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         TypeWord(
             text = "收入",
-            active = current == "income",
-            onClick = { onSwitch("income") }
+            active = current == EntryType.INCOME,
+            onClick = { onSwitch(EntryType.INCOME) }
         )
         Text(
             "/",
@@ -921,8 +938,8 @@ private fun TypeSwitch(current: String, onSwitch: (String) -> Unit) {
         )
         TypeWord(
             text = "支出",
-            active = current == "expense",
-            onClick = { onSwitch("expense") }
+            active = current == EntryType.EXPENSE,
+            onClick = { onSwitch(EntryType.EXPENSE) }
         )
     }
 }

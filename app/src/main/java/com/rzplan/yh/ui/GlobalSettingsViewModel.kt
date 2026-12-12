@@ -1,5 +1,6 @@
 package com.rzplan.yh.ui
 
+import com.rzplan.yh.data.EntryType
 import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
@@ -211,9 +212,9 @@ class GlobalSettingsViewModel(app: Application) : AndroidViewModel(app) {
             appVersion = payload.appVersion,
             entries = payload.entries.size,
             dbEntries = now.entryCount,
-            expenseFen = payload.entries.filter { it.type == "expense" }.sumOf { it.amountFen },
+            expenseFen = payload.entries.filter { it.type == EntryType.EXPENSE }.sumOf { it.amountFen },
             dbExpenseFen = now.expenseFen,
-            incomeFen = payload.entries.filter { it.type == "income" }.sumOf { it.amountFen },
+            incomeFen = payload.entries.filter { it.type == EntryType.INCOME }.sumOf { it.amountFen },
             dbIncomeFen = now.incomeFen,
             locations = payload.locations.size,
             dbLocations = now.locationCount

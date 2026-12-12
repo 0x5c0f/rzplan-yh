@@ -1,5 +1,7 @@
 package com.rzplan.yh.ui.screen
 
+import com.rzplan.yh.ui.util.Money
+import com.rzplan.yh.data.EntryType
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -77,17 +79,25 @@ fun AccountHomeScreen(
     val (todayStart, todayEnd) = viewModel.todayRange()
     val (monthStart, monthEnd) = viewModel.monthRange()
 
-    val todayExpense = entries.filter {
-        it.type == "expense" && it.dateTime in todayStart..todayEnd
-    }.sumOf { it.amountFen } / 100.0
-
-    val monthExpense = entries.filter {
-        it.type == "expense" && it.dateTime in monthStart..monthEnd
-    }.sumOf { it.amountFen } / 100.0
-
-    val monthIncome = entries.filter {
-        it.type == "income" && it.dateTime in monthStart..monthEnd
-    }.sumOf { it.amountFen } / 100.0
+    // 三项汇总一次遍历算完：原来是三次 filter + sumOf，切范围或切打码就全表扫三遍
+    val sums = remember(entries, todayStart, todayEnd, monthStart, monthEnd) {
+        var todayExp = 0L
+        var monthExp = 0L
+        var monthInc = 0L
+        for (e in entries) {
+            val t = e.dateTime
+            if (e.type == EntryType.EXPENSE) {
+                if (t in todayStart..todayEnd) todayExp += e.amountFen
+                if (t in monthStart..monthEnd) monthExp += e.amountFen
+            } else if (e.type == EntryType.INCOME && t in monthStart..monthEnd) {
+                monthInc += e.amountFen
+            }
+        }
+        Triple(todayExp / 100.0, monthExp / 100.0, monthInc / 100.0)
+    }
+    val todayExpense = sums.first
+    val monthExpense = sums.second
+    val monthIncome = sums.third
 
     val weekStart = remember(todayStart) {
         Calendar.getInstance().apply {
@@ -149,7 +159,7 @@ fun AccountHomeScreen(
                     }
                 }
                 Text(
-                    if (masked) "****" else String.format(Locale.CHINA, "%.2f", todayExpense),
+                    if (masked) "****" else Money.plain(todayExpense),
                     color = Color.White,
                     style = MaterialTheme.typography.headlineLarge,
                     fontWeight = FontWeight.Bold
@@ -160,7 +170,7 @@ fun AccountHomeScreen(
                         Text("本月支出（元）", color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodySmall)
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            if (masked) "****" else String.format(Locale.CHINA, "%.2f", monthExpense),
+                            if (masked) "****" else Money.plain(monthExpense),
                             color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold
                         )
                     }
@@ -168,7 +178,7 @@ fun AccountHomeScreen(
                         Text("本月收入（元）", color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodySmall)
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            if (masked) "****" else String.format(Locale.CHINA, "%.2f", monthIncome),
+                            if (masked) "****" else Money.plain(monthIncome),
                             color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold
                         )
                     }
@@ -315,11 +325,11 @@ private fun EntryRow(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
-            val sign = if (entry.type == "expense") "-" else if (entry.type == "income") "+" else ""
+            val sign = if (entry.type == EntryType.EXPENSE) "-" else if (entry.type == EntryType.INCOME) "+" else ""
             Text(
-                "$sign${String.format(Locale.CHINA, "%.2f", entry.amountFen / 100.0)}",
+                "$sign${Money.plain(entry.amountFen)}",
                 fontWeight = FontWeight.Bold,
-                color = if (entry.type == "expense") Color.Black else BluePrimary
+                color = if (entry.type == EntryType.EXPENSE) Color.Black else BluePrimary
             )
         }
         Spacer(Modifier.height(2.dp))

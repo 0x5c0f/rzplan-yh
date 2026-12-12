@@ -1,5 +1,6 @@
 package com.rzplan.yh.ui
 
+import com.rzplan.yh.ui.util.DateRange
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -46,26 +47,11 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { dao.update(entry) }
     }
 
-    /** 今日 00:00 ~ 次日 00:00 */
-    fun todayRange(): Pair<Long, Long> {
-        val cal = Calendar.getInstance()
-        cal.set(Calendar.HOUR_OF_DAY, 0); cal.set(Calendar.MINUTE, 0)
-        cal.set(Calendar.SECOND, 0); cal.set(Calendar.MILLISECOND, 0)
-        val start = cal.timeInMillis
-        cal.add(Calendar.DAY_OF_MONTH, 1)
-        return start to cal.timeInMillis
-    }
+    /** 今日 00:00 ~ 次日 00:00（区间算法统一在 DateRange） */
+    fun todayRange(): Pair<Long, Long> = DateRange.today()
 
     /** 本月 1 号 00:00 ~ 下月 1 号 00:00 */
-    fun monthRange(): Pair<Long, Long> {
-        val cal = Calendar.getInstance()
-        cal.set(Calendar.DAY_OF_MONTH, 1)
-        cal.set(Calendar.HOUR_OF_DAY, 0); cal.set(Calendar.MINUTE, 0)
-        cal.set(Calendar.SECOND, 0); cal.set(Calendar.MILLISECOND, 0)
-        val start = cal.timeInMillis
-        cal.add(Calendar.MONTH, 1)
-        return start to cal.timeInMillis
-    }
+    fun monthRange(): Pair<Long, Long> = DateRange.thisMonth()
 
     fun categoryLabel(type: String, key: String, subKey: String? = null): String =
         AccountCategories.labelOf(type, key, subKey)

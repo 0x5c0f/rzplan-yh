@@ -1,5 +1,6 @@
 package com.rzplan.yh.data.backup
 
+import com.rzplan.yh.data.EntryType
 import com.rzplan.yh.data.EntryEntity
 import com.rzplan.yh.data.LocationEntity
 import com.rzplan.yh.data.WeatherSettings
@@ -123,7 +124,7 @@ object BackupCodec {
             val o = ea.getJSONObject(i)
             entries += EntryEntity(
                 id = o.optLong("id", 0L),
-                type = o.optString("type", "expense"),
+                type = o.optString("type", EntryType.EXPENSE),
                 amountFen = o.optLong("amountFen", 0L),
                 category = o.optString("category", "other"),
                 subCategory = if (o.isNull("subCategory")) null else o.optString("subCategory").ifBlank { null },
