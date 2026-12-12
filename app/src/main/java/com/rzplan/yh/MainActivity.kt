@@ -114,6 +114,7 @@ private fun AppRoot(viewModel: WeatherViewModel) {
             val modules by settingsViewModel.orderedModules.collectAsState()
             WorkspaceScreen(
                 modules = modules,
+                versionName = com.rzplan.yh.BuildConfig.VERSION_NAME,
                 onOpenModule = { id ->
                     when (id) {
                         "weather" -> navController.navigate(ROUTE_WEATHER_MODULE)

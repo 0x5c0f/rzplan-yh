@@ -56,7 +56,6 @@ fun GlobalSettingsScreen(
                         Icon(Icons.Default.GridView, contentDescription = null, tint = Hb.Blue, modifier = Modifier.size(18.dp))
                     },
                     value = "$moduleCount 个模块",
-                    showChevron = true,
                     onClick = onOpenHomeLayout
                 )
             }
@@ -72,7 +71,6 @@ fun GlobalSettingsScreen(
                     },
                     value = if (backupConfigured) "已连接" else "未配置",
                     valueColor = if (backupConfigured) Hb.Green else Hb.Warn,
-                    showChevron = true,
                     onClick = onOpenBackup
                 )
             }
@@ -86,7 +84,6 @@ fun GlobalSettingsScreen(
                 HbRow(
                     title = "归零计划（rzplan）",
                     subtitle = "面向个人的轻量工具箱",
-                    showChevron = true,
                     divider = true
                 )
             }

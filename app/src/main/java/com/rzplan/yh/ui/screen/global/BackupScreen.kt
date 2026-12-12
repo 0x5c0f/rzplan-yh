@@ -181,20 +181,17 @@ fun BackupScreen(
                     subtitle = "地址、账号、授权密码",
                     value = if (ui.configured) "已配置" else "未配置",
                     valueColor = if (ui.configured) Hb.Green else Hb.Warn,
-                    showChevron = true,
                     onClick = { davDialog = true }
                 )
                 HbRow(
                     title = "立即备份",
                     subtitle = "把当前所有数据传到网盘",
-                    showChevron = true,
                     divider = true,
                     onClick = { if (ui.configured) viewModel.backupNow() else davDialog = true }
                 )
                 HbRow(
                     title = "从备份恢复",
                     subtitle = "选一份备份覆盖当前数据",
-                    showChevron = true,
                     divider = true,
                     onClick = {
                         if (ui.configured) {
@@ -207,7 +204,6 @@ fun BackupScreen(
                     title = "备份文件管理",
                     subtitle = "查看和删除网盘里的备份",
                     value = if (ui.configured) "${ui.files.size} 份" else "—",
-                    showChevron = true,
                     divider = true,
                     onClick = {
                         if (ui.configured) {
@@ -251,7 +247,6 @@ fun BackupScreen(
                 HbRow(
                     title = "导出到本机",
                     subtitle = "保存到手机文件，换机时可拷贝",
-                    showChevron = true,
                     onClick = {
                         exportLauncher.launch("一盒备份-${formatFileDate(System.currentTimeMillis())}.json")
                     }
@@ -259,7 +254,6 @@ fun BackupScreen(
                 HbRow(
                     title = "从本机文件恢复",
                     subtitle = "选择之前导出的 .json",
-                    showChevron = true,
                     divider = true,
                     onClick = { importLauncher.launch(arrayOf("application/json", "*/*")) }
                 )
@@ -273,7 +267,6 @@ fun BackupScreen(
         DavConfigDialog(
             initialUrl = ui.url,
             initialUser = ui.user,
-            hasPassword = ui.hasPassword,
             onDismiss = { davDialog = false },
             onTest = { url, user, pwd, cb -> viewModel.testDav(url, user, pwd, cb) },
             onConfirm = { url, user, pwd ->
@@ -313,12 +306,11 @@ fun BackupScreen(
 internal fun DavConfigDialog(
     initialUrl: String,
     initialUser: String,
-    hasPassword: Boolean,
     onDismiss: () -> Unit,
     onTest: (String, String, String, (Boolean, String) -> Unit) -> Unit,
     onConfirm: (String, String, String) -> Unit
 ) {
-    var url by remember { mutableStateOf(initialUrl.ifBlank { "https://dav.jianguoyun.com/dav/" }) }
+    var url by remember { mutableStateOf(initialUrl) }
     var user by remember { mutableStateOf(initialUser) }
     var pwd by remember { mutableStateOf("") }
     var testing by remember { mutableStateOf(false) }
@@ -331,36 +323,24 @@ internal fun DavConfigDialog(
         HbField(
             value = url,
             onValueChange = { url = it; result = null },
-            placeholder = "https://dav.jianguoyun.com/dav/",
+            placeholder = "",
             leading = { Text("◎", fontSize = 13.sp, color = Hb.Sub) }
         )
         Spacer(Modifier.height(9.dp))
         HbField(
             value = user,
             onValueChange = { user = it; result = null },
-            placeholder = "授权账号（一般是邮箱）",
+            placeholder = "",
             leading = { Text("◔", fontSize = 13.sp, color = Hb.Sub) }
         )
         Spacer(Modifier.height(9.dp))
         HbField(
             value = pwd,
             onValueChange = { pwd = it; result = null },
-            placeholder = if (hasPassword) "授权密码（留空则不修改）" else "授权密码，不是登录密码",
+            placeholder = "",
             isPassword = true,
             leading = { Text("⚿", fontSize = 13.sp, color = Hb.Sub) }
         )
-        Text(
-            "如何获取授权密码？",
-            fontSize = 11.5.sp,
-            color = Hb.Blue,
-            modifier = Modifier
-                .padding(top = 6.dp, bottom = 10.dp)
-                .clip(RoundedCornerShape(6.dp))
-                .clickable {
-                    result = false to "到网盘「安全选项 → 第三方应用管理」里生成一个应用密码，不是登录密码"
-                }
-        )
-
         result?.let { (ok, msg) ->
             Box(
                 modifier = Modifier

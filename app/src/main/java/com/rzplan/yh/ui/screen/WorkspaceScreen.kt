@@ -60,6 +60,7 @@ import java.util.Calendar
 @Composable
 fun WorkspaceScreen(
     modules: List<AppModule>,
+    versionName: String,
     onOpenModule: (String) -> Unit,
     onOpenSettings: () -> Unit,
     onLayoutChanged: (order: List<String>, hidden: Set<String>) -> Unit
@@ -118,14 +119,23 @@ fun WorkspaceScreen(
                 }
             }
 
-            Text(
-                if (editing) "被移除的模块不会删数据，只是在首页不显示，随时能加回来。"
-                else "长按任意卡片，可以调整首页显示哪些模块。",
-                fontSize = 11.5.sp,
-                color = Hb.Sub,
-                lineHeight = 19.sp,
-                modifier = Modifier.padding(start = 26.dp, end = 26.dp, top = 10.dp)
-            )
+            if (editing) {
+                Text(
+                    "被移除的模块不会删数据，只是在首页不显示，随时能加回来。",
+                    fontSize = 11.5.sp,
+                    color = Hb.Sub,
+                    lineHeight = 19.sp,
+                    modifier = Modifier.padding(start = 26.dp, end = 26.dp, top = 10.dp)
+                )
+            } else {
+                Text(
+                    "归零计划（rzplan）· 一盒 · v$versionName",
+                    fontSize = 11.5.sp,
+                    color = Hb.Sub,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 4.dp)
+                )
+            }
         }
 
         // 编辑态底部操作条：向上渐隐，不留硬边
@@ -260,9 +270,6 @@ private fun ModuleCard(
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 3.dp)
                 )
-            }
-            if (!editing) {
-                com.rzplan.yh.ui.components.ChevronMark()
             }
         }
 

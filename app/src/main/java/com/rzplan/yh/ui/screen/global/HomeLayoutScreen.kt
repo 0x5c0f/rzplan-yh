@@ -26,7 +26,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rzplan.yh.ui.GlobalSettingsViewModel
-import com.rzplan.yh.ui.ModuleRegistry
 import com.rzplan.yh.ui.components.DragReorderColumn
 import com.rzplan.yh.ui.components.Hb
 import com.rzplan.yh.ui.components.HbCard
@@ -89,24 +88,9 @@ fun HomeLayoutScreen(
                         )
                     }
 
-                    // 规划中的模块：固定在最下方，不可开关不可拖
-                    ModuleRegistry.all.filter { !it.available }.forEach { m ->
-                        HbRow(
-                            title = m.name,
-                            subtitle = m.subtitle,
-                            icon = {
-                                Icon(m.icon, contentDescription = null, tint = Hb.Blue, modifier = Modifier.size(19.dp))
-                            },
-                            iconDim = true,
-                            value = "规划中",
-                            valueColor = Hb.Sub,
-                            divider = true
-                        )
-                    }
                 }
             }
 
-            HbTip("这一页改完点「完成」回设置，不会跳回首页。")
         }
     }
 }
